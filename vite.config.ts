@@ -8,7 +8,12 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
     plugins: [react()],
     server: {
-        port: 5173
+        port: 5173,
+        // The API runs as Vercel functions, which the Vite dev server cannot
+        // serve. Send /api calls to the live deployment (same Firebase project).
+        proxy: {
+            '/api': { target: 'https://trea-ten.vercel.app', changeOrigin: true }
+        }
     },
     build: {
         outDir: 'dist',
