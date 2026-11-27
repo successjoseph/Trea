@@ -36,6 +36,7 @@ export const EVENTS = {
     RECURRING_CHANGED: 'recurring:changed',
     RECONCILE_CHANGED: 'reconcile:changed',
     SETTINGS_CHANGED: 'settings:changed',
+    CONNECTIONS_CHANGED: 'connections:changed',
     PENDING_TICK: 'pending:tick',
     ALERTS_CHANGED: 'alerts:changed',
     VIEW_CHANGED: 'view:changed',

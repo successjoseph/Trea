@@ -130,6 +130,19 @@ service cloud.firestore {
         allow write: if can(org, 'settings.manage');
       }
 
+      // ---------------------------------------------------------- connections
+      // Written only by the server (api/connections.js, api/hooks). The keys
+      // live in top-level connection_secrets, which no client can reach.
+      match /connections/{connectionId} {
+        allow read: if can(org, 'settings.manage');
+        allow write: if false;
+      }
+
+      match /provider_events/{eventId} {
+        allow read: if can(org, 'audit.view');
+        allow write: if false;
+      }
+
       // ---------------------------------------------------------------- roles
       //
       // Readable by everyone in the org - knowing who can do what is part of

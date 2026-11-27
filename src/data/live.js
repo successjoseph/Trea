@@ -135,7 +135,10 @@ export function subscribeAll(orgId) {
         ['budgets', paths.budgets, EVENTS.BUDGETS_CHANGED],
         ['goals', paths.goals, EVENTS.GOALS_CHANGED],
         ['recurring', paths.recurring, EVENTS.RECURRING_CHANGED],
-        ['reconciliations', paths.reconciliations, EVENTS.RECONCILE_CHANGED]
+        ['reconciliations', paths.reconciliations, EVENTS.RECONCILE_CHANGED],
+        // Denied for anyone without settings.manage; onListenerError treats
+        // that as expected.
+        ['connections', paths.connections, EVENTS.CONNECTIONS_CHANGED]
     ]) {
         track(onSnapshot(collection(db, pathFn(orgId)), (snap) => {
             state[key] = docsOf(snap);

@@ -43,6 +43,9 @@ import * as governanceView from './views/governance.js';
 import * as accessView from './views/people.js';
 import * as reportsView from './views/reports.js';
 import * as settingsView from './views/settings.js';
+import * as connectionsView from './views/connections.js';
+import { createConnection, saveConnectionKeys, removeConnection, generateSecret } from '../features/connections.js';
+import { providerById } from '../../shared/providers.js';
 
 const VIEWS = [
     { id: 'overview', label: 'Overview', key: 'o', module: overview },
@@ -53,6 +56,7 @@ const VIEWS = [
     { id: 'reports', label: 'Reports', key: 'r', module: reportsView },
     { id: 'governance', label: 'Governance', key: 'g', module: governanceView },
     { id: 'access', label: 'Access', key: 'a', module: accessView },
+    { id: 'connections', label: 'Connections', key: 'c', module: connectionsView, perm: 'settings.manage' },
     { id: 'settings', label: 'Settings', key: 's', module: settingsView }
 ];
 
@@ -576,6 +580,68 @@ function registerActions() {
         renderCurrentView();
     }));
 
+    /* --- connections --- */
+    onAction('conn:create', ({ provider }, trigger) => run(async () => {
+        const p = providerById(provider);
+        if (!p) return;
+        trigger.disabled = true;
+        try {
+            const { id } = await createConnection(p.id);
+            state.ui.connectionOpen = id;
+            ok(`${p.name} link created. Follow the steps, then add your keys.`);
+            renderCurrentView();
+        } finally {
+            trigger.disabled = false;
+        }
+    }));
+    onAction('conn:toggle', ({ id }) => {
+        state.ui.connectionOpen = state.ui.connectionOpen === id ? null : id;
+        renderCurrentView();
+    });
+    onAction('conn:copy', ({ url }) => run(async () => {
+        if (!url) return;
+        try {
+            await navigator.clipboard.writeText(url);
+            ok('Link copied.');
+        } catch {
+            warn('Could not copy automatically. Select the link and copy it.');
+        }
+    }));
+    onAction('conn:keys', ({ id }) => run(async () => {
+        const c = state.connections.find((x) => x.id === id);
+        const p = c && providerById(c.provider);
+        if (!p) return;
+        const values = await formDialog({
+            title: `${p.name} keys`,
+            submitLabel: 'Save keys',
+            fields: p.fields.map((f) => ({
+                name: f.key,
+                label: f.label + (f.optional ? ' (optional)' : ''),
+                type: f.multiline ? 'textarea' : f.generate ? 'text' : 'password',
+                value: f.generate && !(c.savedKeys ?? []).includes(f.key) ? generateSecret() : '',
+                hint: f.generate ? f.where + ' Copy this value into ' + p.name + ' before saving.' : f.where,
+                required: !f.optional && p.id !== 'paystack'
+            }))
+        });
+        if (!values) return;
+        await saveConnectionKeys(id, values);
+        ok('Keys saved. They are stored encrypted and never shown again.');
+    }));
+    onAction('conn:remove', ({ id }) => run(async () => {
+        const c = state.connections.find((x) => x.id === id);
+        const p = c && providerById(c.provider);
+        const yes = await confirmDialog({
+            title: `Remove ${p?.name ?? 'this connection'}?`,
+            tone: 'danger',
+            body: 'The link stops working and the keys are deleted. Entries already recorded stay in the ledger. Remove the link in the provider too.',
+            confirmLabel: 'Remove'
+        });
+        if (!yes) return;
+        await removeConnection(id);
+        if (state.ui.connectionOpen === id) state.ui.connectionOpen = null;
+        ok('Connection removed.');
+    }));
+
     /* --- ledger filters --- */
     onAction('ledger:filter', () => { readFilters(); state.ui.ledgerPage = 0; renderCurrentView(); });
     onAction('ledger:clear', () => { state.ui.filters = { ...EMPTY_FILTERS }; state.ui.ledgerPage = 0; renderCurrentView(); });
@@ -888,7 +954,8 @@ export function bootUi() {
     for (const event of [
         EVENTS.TX_CHANGED, EVENTS.MEMBERS_CHANGED, EVENTS.SNAPSHOTS_CHANGED,
         EVENTS.ROLES_CHANGED, EVENTS.BUDGETS_CHANGED, EVENTS.GOALS_CHANGED,
-        EVENTS.RECURRING_CHANGED, EVENTS.RECONCILE_CHANGED, EVENTS.SETTINGS_CHANGED
+        EVENTS.RECURRING_CHANGED, EVENTS.RECONCILE_CHANGED, EVENTS.SETTINGS_CHANGED,
+        EVENTS.CONNECTIONS_CHANGED
     ]) {
         on(event, rerender);
     }

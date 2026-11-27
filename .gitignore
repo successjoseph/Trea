@@ -17,3 +17,5 @@ serviceAccountKey.json
 # Dependencies installed for one-off admin scripts -- reinstalled via
 # `npm install` inside migrations/, never shipped with the app itself.
 /migrations/node_modules/
+.vercel
+.env*
