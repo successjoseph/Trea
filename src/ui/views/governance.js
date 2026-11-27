@@ -14,9 +14,16 @@ import { can, ROLE_LABELS } from '../../core/rbac.js';
 import { effectiveStatus, STATUS } from '../../data/ledger.js';
 import { integrityReport } from '../../features/analytics.js';
 import { approvalThresholdMinor } from '../../data/transactions.js';
+import { providerById } from '../../../shared/providers.js';
 import {
     card, sectionHeader, pageTitle, button, table, row, badge, emptyState
 } from '../components.js';
+
+/** Server entries are written as 'connection:{provider}'. Show the provider's name. */
+function actorLabel(actor) {
+    const id = actor.startsWith('connection:') ? actor.slice(11) : null;
+    return id ? (providerById(id)?.name ?? id) + ' connection' : actor;
+}
 
 /* ------------------------------------------------------------ Approvals */
 
@@ -74,8 +81,8 @@ function auditCard() {
                 <p class="text-sm">${escapeHtml(entry.action ?? '')}</p>
                 ${entry.detail ? `<p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(entry.detail)}</p>` : ''}
              </div>`,
-            `<span class="text-xs">${escapeHtml(entry.actorEmail ?? entry.admin_email ?? '')}</span>
-             ${entry.actorRole ? badge(ROLE_LABELS[entry.actorRole] ?? entry.actorRole) : ''}`,
+            `<span class="text-xs">${escapeHtml(actorLabel(entry.actorEmail ?? entry.admin_email ?? ''))}</span>
+             ${entry.actorRole ? badge(entry.actorRole === 'system' ? 'Automatic' : ROLE_LABELS[entry.actorRole] ?? entry.actorRole, entry.actorRole === 'system' ? 'info' : 'neutral') : ''}`,
             badge(entry.category ?? 'money', CATEGORY_TONE[entry.category] ?? 'neutral'),
             `<span class="text-[10px] font-mono text-slate-400" title="${escapeHtml(entry.hash ?? '')}">${escapeHtml((entry.hash ?? '').slice(0, 8))}</span>`
         ]);

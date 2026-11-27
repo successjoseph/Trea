@@ -14,6 +14,15 @@ import { db, FieldValue } from '../_lib/admin.js';
 import { open } from '../_lib/crypto.js';
 import { ADAPTERS, cleanMovements } from '../_lib/adapters.js';
 import { recordMovements } from '../_lib/record.js';
+import { appendAudit, naira } from '../_lib/audit.js';
+
+const REJECT_AUDIT_GAP_MS = 10 * 60 * 1000;
+
+function describe(written) {
+    return written
+        .map(({ move }) => `${move.description} ${move.direction === 'out' ? '-' : '+'}${naira(move.amountMinor)}`)
+        .join(', ');
+}
 import { providerById } from '../../shared/providers.js';
 
 const MAX_BODY = 1024 * 1024;
@@ -68,6 +77,18 @@ export async function POST(request) {
     const ctx = { raw, text, json, headers, secrets, nowMs };
     const check = adapter.verify(ctx);
     if (!check.ok) {
+        const meta = await metaRef.get();
+        if (nowMs - Number(meta.get('lastRejectAuditAtMs') ?? 0) > REJECT_AUDIT_GAP_MS) {
+            await metaRef.set({ lastRejectAuditAtMs: nowMs }, { merge: true });
+            await appendAudit(orgId, {
+                action: `Rejected a ${provider.name} event: ${check.reason}`,
+                category: 'security',
+                actorEmail: 'connection:' + provider.id,
+                actorRole: 'system',
+                targetId: connectionId,
+                detail: 'Nothing was recorded. Repeats within 10 minutes are counted on the connection, not logged here.'
+            });
+        }
         await metaRef.set({
             lastError: 'Rejected an event: ' + check.reason + '.',
             lastErrorAtMs: nowMs,
@@ -87,7 +108,19 @@ export async function POST(request) {
         }
         const result = moves.length
             ? await recordMovements({ orgId, connectionId, provider, moves, nowMs })
-            : { recorded: 0, duplicates: 0 };
+            : { recorded: 0, duplicates: 0, written: [] };
+
+        if (result.written.length) {
+            const refs = [...new Set(result.written.map(({ move }) => move.reference).filter(Boolean))];
+            await appendAudit(orgId, {
+                action: `Recorded from ${provider.name}: ${describe(result.written)}`,
+                category: 'money',
+                actorEmail: 'connection:' + provider.id,
+                actorRole: 'system',
+                targetId: result.written[0].transactionId,
+                detail: refs.length ? 'Reference ' + refs.join(', ') : null
+            });
+        }
 
         await metaRef.set({
             status: 'working',

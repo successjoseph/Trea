@@ -9,7 +9,7 @@
  * makes silent tampering impossible to hide, which is the property an audit log
  * actually needs. It costs one extra field per row and no server.
  */
-import { db, addDoc, collection, paths, serverTimestamp } from '../core/fb.js';
+import { db, doc, setDoc, getDocs, query, orderBy, limit, collection, paths, serverTimestamp } from '../core/fb.js';
 import { state, isDemo } from '../core/state.js';
 import { now } from '../core/time.js';
 
@@ -58,6 +58,19 @@ function chainHead() {
     return head;
 }
 
+/** The newest entry straight from the database, after another writer won a slot. */
+async function freshHead(orgId) {
+    const snap = await getDocs(query(collection(db, paths.auditLogs(orgId)), orderBy('seq', 'desc'), limit(1)));
+    const last = snap.docs[0]?.data();
+    return last ? { seq: last.seq, hash: last.hash ?? GENESIS } : { seq: 0, hash: GENESIS };
+}
+
+async function buildEntry(head, fields) {
+    const entry = { ...fields, seq: head.seq + 1, prevHash: head.hash };
+    entry.hash = await sha256Hex(entry.prevHash + '|' + canonical(entry));
+    return entry;
+}
+
 /**
  * Append an entry. Never throws into the caller: an audit write failing must
  * not roll back the business action that succeeded, but it must be loud in the
@@ -69,22 +82,19 @@ export async function logAudit(action, {
     const session = state.session;
     if (!session) return null;
 
-    const head = chainHead();
-    const entry = {
-        seq: head.seq + 1,
+    const fields = {
         action,
         category,
         detail,
         targetId,
         actorEmail: session.email,
         actorRole: session.role,
-        prevHash: head.hash,
         createdAtMs: now(),
         // Kept for compatibility with the v1 audit table shape.
         admin_email: session.email,
         timestamp: serverTimestamp()
     };
-    entry.hash = await sha256Hex(entry.prevHash + '|' + canonical(entry));
+    let entry = await buildEntry(chainHead(), fields);
 
     if (isDemo()) {
         // The demo sandbox logs locally so visitors can see the feature without
@@ -93,13 +103,27 @@ export async function logAudit(action, {
         return entry;
     }
 
-    try {
-        await addDoc(collection(db, paths.auditLogs(session.orgId)), entry);
-        return entry;
-    } catch (error) {
-        console.error('[audit] failed to append entry', error);
-        return null;
+    // Each entry claims the slot seq-{n}. Rules forbid updates, so if another
+    // writer (another browser, or the server recording a payment) already took
+    // that slot, the write is refused and we retry on top of the real head.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+        try {
+            await setDoc(doc(db, paths.auditLogs(session.orgId), 'seq-' + entry.seq), entry);
+            return entry;
+        } catch (error) {
+            if (error?.code !== 'permission-denied' || attempt === 3) {
+                console.error('[audit] failed to append entry', error);
+                return null;
+            }
+            try {
+                entry = await buildEntry(await freshHead(session.orgId), fields);
+            } catch (headError) {
+                console.error('[audit] could not re-read the chain head', headError);
+                return null;
+            }
+        }
     }
+    return null;
 }
 
 /**

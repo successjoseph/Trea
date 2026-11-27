@@ -247,3 +247,21 @@ test('browser can only send known key names', () => {
     assert.deepEqual(allowedFieldKeys('paystack'), ['webhookSecret', 'secretKey']);
     assert.deepEqual(allowedFieldKeys('remita'), []);
 });
+
+/* ----------------------------------------------------------- audit chain */
+
+test('server audit entries chain the way the browser checker expects', async () => {
+    const { buildEntry, naira } = await import('../api/_lib/audit.js');
+    // Same recipe as verifyChain() in src/data/audit.js.
+    const recompute = (e) => crypto.createHash('sha256')
+        .update(e.prevHash + '|' + [e.seq, e.action, e.category, e.actorEmail, e.actorRole, e.targetId ?? '', e.detail ?? '', e.createdAtMs].join('|'))
+        .digest('hex');
+    const genesis = { seq: 0, hash: '0'.repeat(64) };
+    const first = buildEntry(genesis, { action: 'Connected Paystack', category: 'governance', actorEmail: 'owner@example.com', actorRole: 'owner', targetId: 'c1', nowMs: NOW });
+    const second = buildEntry({ seq: first.seq, hash: first.hash }, { action: 'Recorded from Paystack: Paystack payment +' + naira(1500000), category: 'money', actorEmail: 'connection:paystack', actorRole: 'system', nowMs: NOW + 1 });
+    assert.equal(first.hash, recompute(first));
+    assert.equal(second.prevHash, first.hash);
+    assert.equal(second.seq, 2);
+    assert.equal(second.hash, recompute(second));
+    assert.match(second.action, /15,000\.00/);
+});

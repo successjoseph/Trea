@@ -16,6 +16,7 @@
 import { db, auth, FieldValue } from './_lib/admin.js';
 import { seal, newConnectionId } from './_lib/crypto.js';
 import { ADAPTERS } from './_lib/adapters.js';
+import { appendAudit } from './_lib/audit.js';
 import { providerById, allowedFieldKeys } from '../shared/providers.js';
 
 const json = (status, body) => new Response(JSON.stringify(body), {
@@ -50,6 +51,7 @@ async function requireManage(orgId, user) {
     if (!allowed || (role.denies ?? []).includes('settings.manage')) {
         throw new HttpError(403, 'Only someone who can change org settings can manage connections.');
     }
+    return role.role;
 }
 
 function cleanSecrets(providerId, input, { requireAll }) {
@@ -80,7 +82,9 @@ async function handle(request) {
     let body;
     try { body = await request.json(); } catch { throw new HttpError(400, 'Bad request.'); }
     const { orgId } = body ?? {};
-    await requireManage(orgId, user);
+    const actorRole = await requireManage(orgId, user);
+    const actorEmail = (user.email ?? user.uid).toLowerCase();
+    const audit = (action, targetId) => appendAudit(orgId, { action, category: 'governance', actorEmail, actorRole, targetId, detail: 'Keys are stored encrypted and never shown.' });
 
     const firestore = db();
     const connections = firestore.collection('orgs').doc(orgId).collection('connections');
@@ -112,6 +116,7 @@ async function handle(request) {
             lastEventAtMs: null, lastError: null, lastErrorAtMs: null
         });
         await batch.commit();
+        await audit(`Connected ${provider.name}`, metaRef.id);
         return json(201, { id: metaRef.id, hookUrl: url });
     }
 
@@ -133,6 +138,7 @@ async function handle(request) {
             lastError: null, lastErrorAtMs: null, keysUpdatedAtMs: nowMs
         });
         await batch.commit();
+        await audit(`${(meta.get('savedKeys') ?? []).length ? 'Replaced' : 'Added'} keys for ${providerById(providerId)?.name ?? providerId}`, metaRef.id);
         return json(200, { ok: true });
     }
 
@@ -142,6 +148,7 @@ async function handle(request) {
         batch.delete(secretRef);
         batch.update(metaRef, { status: 'removed', removedAtMs: nowMs, removedBy: user.email ?? user.uid, hookUrl: FieldValue.delete() });
         await batch.commit();
+        await audit(`Removed the ${providerById(meta.get('provider'))?.name ?? meta.get('provider')} connection. Recorded entries were kept.`, metaRef.id);
         return json(200, { ok: true });
     }
 

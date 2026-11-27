@@ -77,13 +77,14 @@ async function sealedMonthsFor(orgRef, moves, nowMs) {
     return sealed;
 }
 
-/** Returns { recorded, duplicates }. */
+/** Returns { recorded, duplicates, written: [{ move, transactionId }] }. */
 export async function recordMovements({ orgId, connectionId, provider, moves, nowMs }) {
     const firestore = db();
     const orgRef = firestore.collection('orgs').doc(orgId);
     const sealedMonths = await sealedMonthsFor(orgRef, moves, nowMs);
     let recorded = 0;
     let duplicates = 0;
+    const written = [];
 
     for (const move of moves) {
         const eventRef = orgRef.collection('provider_events').doc(sha256(provider.id + ':' + move.key));
@@ -101,10 +102,11 @@ export async function recordMovements({ orgId, connectionId, provider, moves, no
                 t.create(txRef, { ...tx, createdAt: FieldValue.serverTimestamp(), timestamp: FieldValue.serverTimestamp() });
             });
             recorded += 1;
+            written.push({ move, transactionId: txRef.id });
         } catch (error) {
             if (error.duplicate || error.code === 6 /* ALREADY_EXISTS */) duplicates += 1;
             else throw error;
         }
     }
-    return { recorded, duplicates };
+    return { recorded, duplicates, written };
 }
