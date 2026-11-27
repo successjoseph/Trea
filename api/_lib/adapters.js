@@ -166,7 +166,7 @@ function paystackEvents(ctx) {
         return [
             movement({
                 ...base, direction: 'in', amountMinor: minorInt(data.amount),
-                description: 'Paystack payment' + (data.channel ? ' (' + data.channel + ')' : '')
+                description: 'Paystack payment' + (data.channel ? ' (' + String(data.channel).replace(/_/g, ' ') + ')' : '')
             }),
             ...feeFor(base, minorInt(data.fees), 'Paystack')
         ];
