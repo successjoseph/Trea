@@ -75,5 +75,6 @@ export const paths = {
     recurring: (org) => `orgs/${org}/recurring`,
     reconciliations: (org) => `orgs/${org}/reconciliations`,
     settings: (org) => `orgs/${org}/meta/settings`,
-    connections: (org) => `orgs/${org}/connections`
+    connections: (org) => `orgs/${org}/connections`,
+    apiKeys: (org) => `orgs/${org}/api_keys`
 };

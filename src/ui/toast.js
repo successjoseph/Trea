@@ -120,6 +120,11 @@ export function formDialog({ title, fields = [], submitLabel = 'Save' }) {
         const inputs = fields.map((f) => {
             const id = 'fd-' + f.name;
             let control;
+            if (f.type === 'checkbox') {
+                const hint = f.hint ? '<span class="block text-xs text-slate-500">' + escapeHtml(f.hint) + '</span>' : '';
+                return '<label for="' + id + '" class="flex items-start gap-2 mb-3 cursor-pointer"><input id="' + id + '" type="checkbox" class="mt-1"'
+                    + (f.value ? ' checked' : '') + '><span><span class="block text-sm font-semibold">' + escapeHtml(f.label) + '</span>' + hint + '</span></label>';
+            }
             if (f.type === 'select') {
                 const opts = (f.options ?? []).map((o) =>
                     '<option value="' + escapeHtml(o.value) + '"'
@@ -158,7 +163,10 @@ export function formDialog({ title, fields = [], submitLabel = 'Save' }) {
         overlay.querySelector('#fd-form').addEventListener('submit', (e) => {
             e.preventDefault();
             const values = {};
-            for (const f of fields) values[f.name] = overlay.querySelector('#fd-' + f.name).value.trim();
+            for (const f of fields) {
+                const input = overlay.querySelector('#fd-' + f.name);
+                values[f.name] = f.type === 'checkbox' ? input.checked : input.value.trim();
+            }
             const missing = fields.find((f) => f.required && !values[f.name]);
             if (missing) return err(missing.label + ' is required.');
             close(values);
@@ -167,5 +175,40 @@ export function formDialog({ title, fields = [], submitLabel = 'Save' }) {
         document.addEventListener('keydown', onKey);
         document.body.appendChild(overlay);
         overlay.querySelector('input,select,textarea')?.focus();
+    });
+}
+
+/**
+ * Show a value once, with a copy button. For secrets the server will never
+ * show again, such as a new API key.
+ */
+export function secretDialog({ title, body = '', value, doneLabel = 'Done' }) {
+    return new Promise((resolve) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4';
+        overlay.innerHTML = [
+            '<div class="bg-white dark:bg-slate-800 dark:text-slate-100 rounded-xl shadow-2xl max-w-lg w-full p-6" role="dialog" aria-modal="true">',
+            '<h3 class="text-lg font-bold mb-2">', escapeHtml(title), '</h3>',
+            '<p class="text-sm text-slate-600 dark:text-slate-300 mb-4">', escapeHtml(body), '</p>',
+            '<div class="flex gap-2 mb-4"><input data-role="value" readonly class="flex-1 min-w-0 p-2 border rounded font-mono text-xs dark:bg-slate-900 dark:border-slate-600" value="', escapeHtml(value), '">',
+            '<button type="button" data-role="copy" class="px-3 py-2 rounded bg-blue-600 text-white hover:bg-blue-700 text-sm">Copy</button></div>',
+            '<div class="flex justify-end"><button type="button" data-role="done" class="px-4 py-2 rounded border dark:border-slate-600">', escapeHtml(doneLabel), '</button></div>',
+            '</div>'
+        ].join('');
+        const input = overlay.querySelector('[data-role="value"]');
+        const close = () => { overlay.remove(); resolve(); };
+        overlay.querySelector('[data-role="copy"]').addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(value);
+                ok('Copied.');
+            } catch {
+                input.select();
+                warn('Could not copy automatically. The key is selected: copy it now.');
+            }
+        });
+        overlay.querySelector('[data-role="done"]').addEventListener('click', close);
+        document.body.appendChild(overlay);
+        input.focus();
+        input.select();
     });
 }

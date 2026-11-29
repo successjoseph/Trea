@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/passcodes.test.mjs tests/adapters.test.mjs"
+    "test": "node --test tests/passcodes.test.mjs tests/adapters.test.mjs tests/api.test.mjs"
   },
   "dependencies": {
     "firebase-admin": "^13.10.0",

@@ -37,6 +37,7 @@ export const EVENTS = {
     RECONCILE_CHANGED: 'reconcile:changed',
     SETTINGS_CHANGED: 'settings:changed',
     CONNECTIONS_CHANGED: 'connections:changed',
+    API_KEYS_CHANGED: 'apikeys:changed',
     PENDING_TICK: 'pending:tick',
     ALERTS_CHANGED: 'alerts:changed',
     VIEW_CHANGED: 'view:changed',

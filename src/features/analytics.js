@@ -21,16 +21,16 @@ import {
  * Average monthly outflow over the trailing window, ignoring the current
  * (incomplete) month so the figure is not artificially low on the 2nd.
  */
-export function burnRateMinor(monthsBack = 6) {
-    const months = groupByMonth(state.transactions).filter((m) => m.monthKey < monthKey());
+export function burnRateMinor(monthsBack = 6, d = state) {
+    const months = groupByMonth(d.transactions).filter((m) => m.monthKey < monthKey());
     if (months.length === 0) return 0;
     const recent = months.slice(-monthsBack);
     const total = recent.reduce((s, m) => s + m.outMinor, 0);
     return Math.round(total / recent.length);
 }
 
-export function averageIncomeMinor(monthsBack = 6) {
-    const months = groupByMonth(state.transactions).filter((m) => m.monthKey < monthKey());
+export function averageIncomeMinor(monthsBack = 6, d = state) {
+    const months = groupByMonth(d.transactions).filter((m) => m.monthKey < monthKey());
     if (months.length === 0) return 0;
     const recent = months.slice(-monthsBack);
     return Math.round(recent.reduce((s, m) => s + m.inMinor, 0) / recent.length);
@@ -40,18 +40,18 @@ export function averageIncomeMinor(monthsBack = 6) {
  * Months of cover at the current burn rate, net of income. Returns Infinity
  * when the org is cash-positive, which the UI renders as "not burning down".
  */
-export function runwayMonths() {
-    const burn = burnRateMinor();
-    const income = averageIncomeMinor();
+export function runwayMonths(d = state) {
+    const burn = burnRateMinor(6, d);
+    const income = averageIncomeMinor(6, d);
     const net = burn - income;
     if (net <= 0) return Infinity;
-    return state.totals.balanceMinor / net;
+    return d.totals.balanceMinor / net;
 }
 
-export function netFlowThisMonth() {
+export function netFlowThisMonth(d = state) {
     const mk = monthKey();
     let net = 0, inflow = 0, outflow = 0;
-    for (const tx of state.transactions) {
+    for (const tx of d.transactions) {
         if (!isCounted(tx) || effectiveMonthKey(tx) !== mk) continue;
         const amount = readAmountMinor(tx);
         net += amount;
@@ -61,8 +61,8 @@ export function netFlowThisMonth() {
 }
 
 /** This month against last month, per bucket. */
-export function monthOverMonth() {
-    const months = groupByMonth(state.transactions);
+export function monthOverMonth(d = state) {
+    const months = groupByMonth(d.transactions);
     const current = months.find((m) => m.monthKey === monthKey())
         ?? { monthKey: monthKey(), netMinor: 0, inMinor: 0, outMinor: 0, count: 0 };
     const previousKey = months.filter((m) => m.monthKey < monthKey()).pop()?.monthKey;
@@ -85,11 +85,11 @@ export function monthOverMonth() {
 
 /* -------------------------------------------------------------- Budgets */
 
-export function budgetUtilisation(mk = monthKey()) {
+export function budgetUtilisation(mk = monthKey(), d = state) {
     const spendByCategory = new Map(
-        groupByCategory(state.transactions, { monthKey: mk }).map((r) => [r.category, r.totalMinor])
+        groupByCategory(d.transactions, { monthKey: mk }).map((r) => [r.category, r.totalMinor])
     );
-    return state.budgets
+    return (d.budgets ?? [])
         .filter((b) => b.active !== false)
         .map((b) => {
             const spentMinor = spendByCategory.get(b.category) ?? 0;
@@ -108,9 +108,9 @@ export function budgetUtilisation(mk = monthKey()) {
 
 /* ---------------------------------------------------------------- Goals */
 
-export function goalProgress() {
-    const balance = state.totals.balanceMinor;
-    return state.goals
+export function goalProgress(d = state) {
+    const balance = d.totals.balanceMinor;
+    return (d.goals ?? [])
         .filter((g) => g.status !== 'archived')
         .map((g) => {
             const targetMinor = Number(g.targetMinor) || 0;
@@ -135,16 +135,16 @@ export function goalProgress() {
  * Dues arrears. A member owes for every whole month since they joined in which
  * no dues credit was recorded for them.
  */
-export function arrearsReport() {
+export function arrearsReport(d = state) {
     const byMember = new Map();
-    for (const tx of state.transactions) {
+    for (const tx of d.transactions) {
         if (!isCounted(tx) || tx.type !== 'credit' || !tx.userId || tx.userId === 'org') continue;
         if (!byMember.has(tx.userId)) byMember.set(tx.userId, new Set());
         byMember.get(tx.userId).add(effectiveMonthKey(tx));
     }
 
     const currentMonth = monthKey();
-    return state.members
+    return (d.members ?? [])
         .filter((m) => m.status !== 'archived' && Number(m.duesMonthlyMinor) > 0)
         .map((m) => {
             const joined = m.joinDateMs ? monthKey(m.joinDateMs) : currentMonth;
@@ -164,9 +164,9 @@ export function arrearsReport() {
         .sort((a, b) => b.owedMinor - a.owedMinor);
 }
 
-export function memberSummaries() {
-    const balances = memberBalances(state.transactions);
-    return state.members.map((m) => {
+export function memberSummaries(d = state) {
+    const balances = memberBalances(d.transactions);
+    return (d.members ?? []).map((m) => {
         const key = m.email ?? m.id;
         const stats = balances.get(key) ?? { totalMinor: 0, count: 0, lastMs: 0 };
         return { ...m, email: key, ...stats };
@@ -179,9 +179,9 @@ export function memberSummaries() {
  * The notification centre. Derived fresh every time rather than stored, so an
  * alert disappears the moment its cause is fixed and nothing needs cleaning up.
  */
-export function computeAlerts() {
+export function computeAlerts(d = state) {
     const alerts = [];
-    const totals = state.totals;
+    const totals = d.totals;
 
     if (totals.balanceMinor < 0) {
         alerts.push({
@@ -191,7 +191,7 @@ export function computeAlerts() {
         });
     }
 
-    for (const b of budgetUtilisation()) {
+    for (const b of budgetUtilisation(monthKey(), d)) {
         if (b.breached) {
             alerts.push({
                 level: 'critical', title: `${b.category} is over budget`,
@@ -207,7 +207,7 @@ export function computeAlerts() {
         }
     }
 
-    const held = state.transactions.filter((tx) => effectiveStatus(tx) === STATUS.HELD);
+    const held = d.transactions.filter((tx) => effectiveStatus(tx) === STATUS.HELD);
     if (held.length) {
         alerts.push({
             level: 'warn', title: `${held.length} entr${held.length === 1 ? 'y' : 'ies'} awaiting approval`,
@@ -216,7 +216,7 @@ export function computeAlerts() {
         });
     }
 
-    const arrears = arrearsReport();
+    const arrears = arrearsReport(d);
     if (arrears.length) {
         alerts.push({
             level: 'info', title: `${arrears.length} member${arrears.length === 1 ? '' : 's'} behind on dues`,
@@ -225,7 +225,7 @@ export function computeAlerts() {
         });
     }
 
-    const unsealed = unsealedClosedMonths();
+    const unsealed = unsealedClosedMonths(d);
     if (unsealed.length) {
         alerts.push({
             level: 'info', title: `${unsealed.length} closed month${unsealed.length === 1 ? '' : 's'} not yet sealed`,
@@ -234,7 +234,7 @@ export function computeAlerts() {
         });
     }
 
-    const runway = runwayMonths();
+    const runway = runwayMonths(d);
     if (Number.isFinite(runway) && runway < 3) {
         alerts.push({
             level: 'warn', title: 'Under three months of runway',
@@ -243,7 +243,7 @@ export function computeAlerts() {
         });
     }
 
-    for (const g of goalProgress()) {
+    for (const g of goalProgress(d)) {
         if (g.daysLeft !== null && g.daysLeft < 0 && g.ratio < 1) {
             alerts.push({
                 level: 'warn', title: `Goal "${g.name}" passed its deadline`,
@@ -256,10 +256,10 @@ export function computeAlerts() {
     return alerts;
 }
 
-function unsealedClosedMonths() {
-    const months = groupByMonth(state.transactions).map((m) => m.monthKey);
+function unsealedClosedMonths(d = state) {
+    const months = groupByMonth(d.transactions).map((m) => m.monthKey);
     if (months.length === 0) return [];
-    const sealed = new Set(state.snapshots.filter((s) => s.auto !== false).map((s) => s.monthKey ?? s.id));
+    const sealed = new Set((d.snapshots ?? []).filter((s) => s.auto !== false).map((s) => s.monthKey ?? s.id));
     return monthRange(months[0], monthKey())
         .filter((mk) => mk < monthKey() && months.includes(mk) && !sealed.has(mk));
 }
@@ -270,11 +270,11 @@ function unsealedClosedMonths() {
  * Data-quality sweep. Every finding names the specific record so it can be
  * acted on, rather than reporting a bare count.
  */
-export function integrityReport() {
+export function integrityReport(d = state) {
     const findings = [];
-    const memberIds = new Set(state.members.map((m) => m.email ?? m.id));
+    const memberIds = new Set((d.members ?? []).map((m) => m.email ?? m.id));
 
-    for (const tx of state.transactions) {
+    for (const tx of d.transactions) {
         const amount = readAmountMinor(tx);
         if (!Number.isFinite(amount)) {
             findings.push({ level: 'critical', id: tx.id, message: 'Amount is not a number - this row is corrupting the balance.' });
@@ -293,7 +293,7 @@ export function integrityReport() {
     // Same amount, same member, same day, same reason: almost always a
     // double-click on the submit button.
     const seen = new Map();
-    for (const tx of state.transactions) {
+    for (const tx of d.transactions) {
         if (!isCounted(tx)) continue;
         const key = [tx.userId, readAmountMinor(tx), tx.effectiveDate, tx.reason ?? ''].join('|');
         if (seen.has(key)) {
@@ -306,10 +306,10 @@ export function integrityReport() {
         }
     }
 
-    for (const snap of state.snapshots) {
+    for (const snap of (d.snapshots ?? [])) {
         if (snap.auto === false) continue;
         const mk = snap.monthKey ?? snap.id;
-        const recomputed = groupByMonth(state.transactions).find((m) => m.monthKey === mk);
+        const recomputed = groupByMonth(d.transactions).find((m) => m.monthKey === mk);
         if (recomputed && Number.isFinite(snap.netMinor) && snap.netMinor !== recomputed.netMinor) {
             findings.push({
                 level: 'warn', id: mk,
@@ -320,7 +320,7 @@ export function integrityReport() {
 
     return {
         findings,
-        checked: state.transactions.length,
+        checked: d.transactions.length,
         clean: findings.length === 0
     };
 }

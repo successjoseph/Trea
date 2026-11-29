@@ -143,6 +143,13 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      // Written only by api/keys.js. The keys themselves are never stored:
+      // top-level api_keys holds a sha256 of each, with no client access.
+      match /api_keys/{keyId} {
+        allow read: if can(org, 'settings.manage');
+        allow write: if false;
+      }
+
       // ---------------------------------------------------------------- roles
       //
       // Readable by everyone in the org - knowing who can do what is part of

@@ -23,6 +23,7 @@ export const state = {
     recurring: [],
     reconciliations: [],
     connections: [],
+    apiKeys: [],
     alerts: [],
     /** Derived totals, recomputed by the ledger engine on every tx change. */
     totals: {

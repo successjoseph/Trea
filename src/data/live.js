@@ -138,7 +138,8 @@ export function subscribeAll(orgId) {
         ['reconciliations', paths.reconciliations, EVENTS.RECONCILE_CHANGED],
         // Denied for anyone without settings.manage; onListenerError treats
         // that as expected.
-        ['connections', paths.connections, EVENTS.CONNECTIONS_CHANGED]
+        ['connections', paths.connections, EVENTS.CONNECTIONS_CHANGED],
+        ['apiKeys', paths.apiKeys, EVENTS.API_KEYS_CHANGED]
     ]) {
         track(onSnapshot(collection(db, pathFn(orgId)), (snap) => {
             state[key] = docsOf(snap);

@@ -12,7 +12,7 @@ import { can, applyPermissionsToDom, basePermissions, ROLE_LABELS, PERMISSIONS, 
 import { fmt, toMajor } from '../core/money.js';
 import { monthLabel, monthKey, dayKey, fmtDateTime } from '../core/time.js';
 
-import { ok, err, warn, info, toast, confirmDialog, formDialog } from './toast.js';
+import { ok, err, warn, info, toast, confirmDialog, formDialog, secretDialog } from './toast.js';
 import { initTheme, setPreference, cycleTheme } from './theme.js';
 import { initShortcuts, registerCommand, openPalette } from './shortcuts.js';
 import { badge, card, sectionHeader } from './components.js';
@@ -45,6 +45,8 @@ import * as reportsView from './views/reports.js';
 import * as settingsView from './views/settings.js';
 import * as connectionsView from './views/connections.js';
 import { createConnection, saveConnectionKeys, removeConnection, generateSecret } from '../features/connections.js';
+import { createApiKey, revokeApiKey } from '../features/apiKeys.js';
+import { API_SCOPES } from '../../shared/apiScopes.js';
 import { providerById } from '../../shared/providers.js';
 
 const VIEWS = [
@@ -642,6 +644,39 @@ function registerActions() {
         ok('Connection removed.');
     }));
 
+    /* --- API keys --- */
+    onAction('apikey:create', () => run(async () => {
+        const values = await formDialog({
+            title: 'Create a read-only key',
+            submitLabel: 'Create key',
+            fields: [
+                { name: 'name', label: 'Name', required: true, hint: 'The app that will use it, such as Claude or an accountant dashboard.' },
+                ...API_SCOPES.map((s) => ({ name: 'scope_' + s.id.replace('.', '_'), label: s.label, type: 'checkbox', value: s.id === 'reports.read', hint: s.hint }))
+            ]
+        });
+        if (!values) return;
+        const scopes = API_SCOPES.filter((s) => values['scope_' + s.id.replace('.', '_')]).map((s) => s.id);
+        if (!scopes.length) return err('Pick at least one thing the key can read.');
+        const { key } = await createApiKey(values.name, scopes);
+        await secretDialog({
+            title: 'Copy your key now',
+            body: 'This is the only time Trea shows it. Paste it into the app, then close this.',
+            value: key
+        });
+    }));
+    onAction('apikey:revoke', ({ id }) => run(async () => {
+        const k = state.apiKeys.find((x) => x.id === id);
+        const yes = await confirmDialog({
+            title: 'Revoke "' + (k?.name ?? 'this key') + '"?',
+            tone: 'danger',
+            body: 'Apps using this key lose access straight away. This cannot be undone.',
+            confirmLabel: 'Revoke'
+        });
+        if (!yes) return;
+        await revokeApiKey(id);
+        ok('Key revoked.');
+    }));
+
     /* --- ledger filters --- */
     onAction('ledger:filter', () => { readFilters(); state.ui.ledgerPage = 0; renderCurrentView(); });
     onAction('ledger:clear', () => { state.ui.filters = { ...EMPTY_FILTERS }; state.ui.ledgerPage = 0; renderCurrentView(); });
@@ -955,7 +990,7 @@ export function bootUi() {
         EVENTS.TX_CHANGED, EVENTS.MEMBERS_CHANGED, EVENTS.SNAPSHOTS_CHANGED,
         EVENTS.ROLES_CHANGED, EVENTS.BUDGETS_CHANGED, EVENTS.GOALS_CHANGED,
         EVENTS.RECURRING_CHANGED, EVENTS.RECONCILE_CHANGED, EVENTS.SETTINGS_CHANGED,
-        EVENTS.CONNECTIONS_CHANGED
+        EVENTS.CONNECTIONS_CHANGED, EVENTS.API_KEYS_CHANGED
     ]) {
         on(event, rerender);
     }

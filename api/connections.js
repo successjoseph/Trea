@@ -13,46 +13,12 @@
  *   orgs/{org}/connections/{id}    metadata, readable by settings.manage holders
  *   connection_secrets/{hookId}    sealed keys and routing, no client access
  */
-import { db, auth, FieldValue } from './_lib/admin.js';
+import { db, FieldValue } from './_lib/admin.js';
+import { json, HttpError, caller, requireManage } from './_lib/http.js';
 import { seal, newConnectionId } from './_lib/crypto.js';
 import { ADAPTERS } from './_lib/adapters.js';
 import { appendAudit } from './_lib/audit.js';
 import { providerById, allowedFieldKeys } from '../shared/providers.js';
-
-const json = (status, body) => new Response(JSON.stringify(body), {
-    status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
-});
-
-class HttpError extends Error {
-    constructor(status, message) { super(message); this.status = status; }
-}
-
-async function caller(request) {
-    const header = request.headers.get('authorization') ?? '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-    if (!token) throw new HttpError(401, 'Sign in again.');
-    try {
-        return await auth().verifyIdToken(token);
-    } catch {
-        throw new HttpError(401, 'Sign in again.');
-    }
-}
-
-/** Same rule as firestore.rules: role matrix, plus grants, minus denies. */
-async function requireManage(orgId, user) {
-    if (typeof orgId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(orgId)) throw new HttpError(400, 'Unknown organisation.');
-    const roles = db().collection('orgs').doc(orgId).collection('roles');
-    let snap = await roles.doc(user.uid).get();
-    if (!snap.exists && user.email) snap = await roles.doc(user.email.toLowerCase()).get();
-    if (!snap.exists) throw new HttpError(403, 'You are not a member of this organisation.');
-    const role = snap.data();
-    if (role.status === 'suspended') throw new HttpError(403, 'Your access is suspended.');
-    const allowed = role.role === 'owner' || (role.grants ?? []).includes('settings.manage');
-    if (!allowed || (role.denies ?? []).includes('settings.manage')) {
-        throw new HttpError(403, 'Only someone who can change org settings can manage connections.');
-    }
-    return role.role;
-}
 
 function cleanSecrets(providerId, input, { requireAll }) {
     const provider = providerById(providerId);

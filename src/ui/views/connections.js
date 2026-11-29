@@ -9,6 +9,8 @@ import { escapeHtml } from '../../core/dom.js';
 import { can } from '../../core/rbac.js';
 import { PROVIDERS, STATUS_LABEL, providerById } from '../../../shared/providers.js';
 import { card, sectionHeader, pageTitle, button, badge, emptyState, relativeTime } from '../components.js';
+import { API_SCOPES } from '../../../shared/apiScopes.js';
+import { publicOrigin } from '../../features/apiKeys.js';
 
 const CONNECTION_STATUS = {
     needs_keys: ['Add keys', 'pending'],
@@ -103,6 +105,62 @@ function providerTile(p) {
     </div>`;
 }
 
+/* ------------------------------------------------- apps that read Trea */
+
+const scopeLabel = (id) => API_SCOPES.find((s) => s.id === id)?.label ?? id;
+
+function codeBlock(text) {
+    return `<pre class="mt-1 text-xs font-mono whitespace-pre-wrap break-all p-2 rounded-md bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">${escapeHtml(text)}</pre>`;
+}
+
+function keyRow(k) {
+    return `<li class="py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0">
+            <p class="font-semibold text-sm">${escapeHtml(k.name)} <span class="font-mono text-xs text-slate-500 dark:text-slate-400">${escapeHtml(k.hint ?? '')}</span></p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                ${(k.scopes ?? []).map((s) => escapeHtml(scopeLabel(s))).join(', ')} ·
+                created ${relativeTime(k.createdAtMs)} by ${escapeHtml(k.createdBy ?? '')} ·
+                ${k.lastUsedAtMs ? 'last used ' + relativeTime(k.lastUsedAtMs) : 'not used yet'}
+            </p>
+        </div>
+        ${button('Revoke', { action: 'apikey:revoke', data: { id: k.id }, tone: 'ghost', size: 'sm' })}
+    </li>`;
+}
+
+function appsCard() {
+    const origin = publicOrigin();
+    const mcpUrl = origin + '/api/mcp';
+    const keys = (state.apiKeys ?? [])
+        .filter((k) => k.status === 'active')
+        .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+
+    return card(`
+        ${sectionHeader('Apps that read Trea', 'Give an app or AI assistant a read-only key. It sees your figures. It cannot record, change or move anything.', button('Create key', { action: 'apikey:create' }))}
+
+        ${keys.length
+            ? `<ul class="divide-y divide-slate-200 dark:divide-slate-700 mt-2">${keys.map(keyRow).join('')}</ul>`
+            : '<p class="text-sm text-slate-500 dark:text-slate-400 mt-2">No keys yet.</p>'}
+
+        <details class="mt-4 text-sm">
+            <summary class="cursor-pointer font-semibold text-blue-600 dark:text-blue-400">How to connect an app</summary>
+            <div class="mt-3 space-y-4">
+                <div>
+                    <p class="font-semibold">AI assistants (MCP)</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Server link (click to copy):</p>
+                    <div class="mt-1">${linkChip(mcpUrl)}</div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-2">Send your key in the header <span class="font-mono">Authorization: Bearer &lt;key&gt;</span>. In Claude Code:</p>
+                    ${codeBlock(`claude mcp add --transport http trea ${mcpUrl} --header "Authorization: Bearer YOUR_KEY"`)}
+                </div>
+                <div>
+                    <p class="font-semibold">Other apps (REST)</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Every figure has its own address. The full list is at <span class="font-mono">${escapeHtml(origin)}/api/v1</span>.</p>
+                    ${codeBlock(`curl -H "Authorization: Bearer YOUR_KEY" ${origin}/api/v1/summary`)}
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Treat a key like a password. If it leaks, revoke it here and the app loses access straight away.</p>
+            </div>
+        </details>`, { className: 'mt-8' });
+}
+
 export function render() {
     if (!can('settings.manage')) {
         return `${pageTitle('Connections')}
@@ -130,7 +188,9 @@ export function render() {
             ${groups.map(([title, list]) => `
                 <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mt-5 mb-3 first:mt-0">${escapeHtml(title)}</h4>
                 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">${list.map(providerTile).join('')}</div>`).join('')}
-        `)}`;
+        `)}
+
+        ${appsCard()}`;
 }
 
 export const view = { id: 'connections', label: 'Connections', render };
