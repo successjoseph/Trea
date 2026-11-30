@@ -19,9 +19,9 @@ import { knownCategories } from '../../features/search.js';
 import { pageTitle, field, input, select, statusDot } from '../components.js';
 
 const TYPES = [
-    { id: 'credit', label: 'Member payment', noun: 'payment', category: 'Dues' },
-    { id: 'debit', label: 'Money out', noun: 'spend', category: 'Supplies' },
-    { id: 'income', label: 'Other money in', noun: 'income', category: '' }
+    { id: 'credit', label: 'Dues', noun: 'payment', category: 'Dues' },
+    { id: 'debit', label: 'Money Out', noun: 'spend', category: 'Supplies' },
+    { id: 'income', label: 'Money In', noun: 'income', category: '' }
 ];
 const SOURCES = [
     { value: 'donation', label: 'Donation' },
@@ -192,7 +192,7 @@ export function wireRecordForm() {
 function typeSwitch() {
     return `<div class="inline-flex p-0.5 rounded-[10px] bg-slate-500/10 mb-8 max-w-full overflow-x-auto" role="group" aria-label="Kind of entry">
         ${TYPES.map((t) => `<button type="button" data-action="record:type" data-type="${t.id}" aria-pressed="${String(currentType === t.id)}"
-            class="min-h-[40px] px-4 rounded-[8px] text-[15px] font-medium whitespace-nowrap transition-colors ${currentType === t.id ? 'bg-[color:var(--raised)] shadow-sm' : 'ink-3 hover:text-[color:var(--ink)]'}">${t.label}</button>`).join('')}
+            class="min-h-[40px] px-4 rounded-[8px] text-[15px] font-medium whitespace-nowrap transition-colors ${currentType === t.id ? 'bg-[color:var(--action-fill)] text-white shadow-sm' : 'ink-3 hover:text-[color:var(--ink)]'}">${t.label}</button>`).join('')}
     </div>`;
 }
 

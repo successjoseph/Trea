@@ -160,8 +160,8 @@ export function render() {
         ${tabs('reports', [
             { id: 'month-end', label: 'Month end' },
             { id: 'charts', label: 'Charts' },
-            { id: 'reconciliation', label: 'Reconciliation' },
-            { id: 'data', label: 'Import and export' }
+            { id: 'reconciliation', label: 'Reconcile' },
+            { id: 'data', label: 'Import/Export' }
         ], tab)}
         ${body}`;
 }

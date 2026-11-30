@@ -8,7 +8,7 @@
  */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
 import {
-    getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut,
+    getAuth, onAuthStateChanged, GoogleAuthProvider, OAuthProvider, signInWithPopup, signOut,
     setPersistence, browserSessionPersistence, reauthenticateWithPopup,
     createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification,
     sendPasswordResetEmail, reload
@@ -43,7 +43,7 @@ export const db = initializeFirestore(app, {
 });
 
 export {
-    onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut,
+    onAuthStateChanged, GoogleAuthProvider, OAuthProvider, signInWithPopup, signOut,
     setPersistence, browserSessionPersistence, reauthenticateWithPopup,
     createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification,
     sendPasswordResetEmail, reload,

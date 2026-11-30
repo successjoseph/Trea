@@ -141,7 +141,7 @@ export function renderWindow(section, { phoneList = false } = {}) {
                 class="min-h-[40px] px-4 rounded-[10px] bg-[color:var(--action-fill)] text-white font-medium hover:brightness-90 disabled:opacity-40 disabled:cursor-not-allowed">Save</button></div>`)
         : '';
 
-    const content = `<div class="flex-1 min-w-0 flex flex-col ${phoneList ? 'max-md:hidden' : ''}">
+    const content = `<div class="flex-1 min-w-0 min-h-0 flex flex-col ${phoneList ? 'max-md:hidden' : ''}">
         <button type="button" data-action="settings:list" class="md:hidden inline-flex items-center gap-1 min-h-[40px] px-5 pt-2 text-[13px] font-medium text-[color:var(--action-ink)]">${backIcon}Settings</button>
         <div id="settings-body" class="flex-1 overflow-y-auto px-5 md:px-8 py-5 md:py-6">${body}</div>
         ${foot ? `<div class="hairline-t px-5 md:px-8 py-3">${foot}</div>` : ''}

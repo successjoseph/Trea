@@ -22,7 +22,7 @@ const ROLE_ORDER = { owner: 0, admin: 1, trustee: 2, viewer: 3 };
 const closeIcon = `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
 
 function panel(title, eyebrow, body, width = 'max-w-lg') {
-    return `<div class="surface-overlay rounded-[14px] w-full ${width} p-6 my-8" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+    return `<div class="surface-overlay rounded-[14px] w-full ${width} p-4 sm:p-6 my-auto" role="dialog" aria-modal="true" aria-labelledby="panel-title">
         <div class="flex items-start justify-between gap-4 mb-4">
             <div class="min-w-0">
                 ${eyebrow ? `<p class="text-[13px] ink-3">${escapeHtml(eyebrow)}</p>` : ''}
@@ -175,23 +175,23 @@ export function renderPasscodeDialog(hash) {
 export function renderMineDialog() {
     const mine = Array.from(effectivePermissions());
     return panel('What you can do', ROLE_LABELS[state.session?.role] ?? '', mine.length
-        ? `<ul class="hairline-b">${mine.map((k) => `<li class="hairline-t py-2 text-[15px]">${escapeHtml(PERMISSIONS[k] ?? k)}</li>`).join('')}</ul>`
+        ? `<ul class="hairline-b max-h-[60vh] overflow-y-auto pr-2">${mine.map((k) => `<li class="hairline-t py-2 text-[15px]">${escapeHtml(PERMISSIONS[k] ?? k)}</li>`).join('')}</ul>`
         : '<p class="text-[15px] ink-2">You can look but not change anything.</p>');
 }
 
 export function renderCompareDialog() {
     const roles = Object.values(ROLES);
-    const head = roles.map((r) => `<th scope="col" class="px-2 py-2 text-[13px] font-medium text-center">${escapeHtml(ROLE_LABELS[r])}</th>`).join('');
+    const head = roles.map((r) => `<th scope="col" class="px-1 sm:px-2 py-2 text-[12px] sm:text-[13px] font-medium text-center">${escapeHtml(ROLE_LABELS[r])}</th>`).join('');
     const rows = Object.entries(PERMISSIONS).map(([key, label]) => `<tr class="hairline-t">
-        <th scope="row" class="py-2 pr-3 text-[15px] font-normal text-left">${escapeHtml(label)}</th>
+        <th scope="row" class="py-2 pr-2 sm:pr-3 text-[13px] sm:text-[15px] font-normal text-left">${escapeHtml(label)}</th>
         ${roles.map((r) => {
             const has = basePermissions(r).includes(key);
-            return `<td class="px-2 text-center ${has ? 'text-[color:var(--status)]' : 'ink-3'}">
+            return `<td class="px-1 sm:px-2 text-center ${has ? 'text-[color:var(--status)]' : 'ink-3'}">
                 <span aria-hidden="true">${has ? '&#10003;' : '&middot;'}</span><span class="sr-only">${has ? 'Yes' : 'No'}</span></td>`;
         }).join('')}
     </tr>`).join('');
     return panel('Compare roles', '', `
-        <div class="max-h-[60vh] overflow-auto">
+        <div class="max-h-[60vh] overflow-auto pr-3">
             <table class="w-full">
                 <thead class="sticky top-0 bg-[color:var(--overlay)]"><tr><th></th>${head}</tr></thead>
                 <tbody>${rows}</tbody>

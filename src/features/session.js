@@ -8,7 +8,7 @@
  */
 import {
     auth, db, doc, getDoc, paths,
-    onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut,
+    onAuthStateChanged, GoogleAuthProvider, OAuthProvider, signInWithPopup, signOut,
     setPersistence, browserSessionPersistence, reauthenticateWithPopup,
     createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification,
     sendPasswordResetEmail, reload
@@ -43,6 +43,13 @@ export function signInWithGoogle() {
     // Always show the account chooser: on a shared machine, silently reusing the
     // last Google session is how the wrong person ends up signed in.
     provider.setCustomParameters({ prompt: 'select_account' });
+    return signInWithPopup(auth, provider);
+}
+
+export function signInWithApple() {
+    const provider = new OAuthProvider('apple.com');
+    provider.addScope('email');
+    provider.addScope('name');
     return signInWithPopup(auth, provider);
 }
 
@@ -215,8 +222,10 @@ export async function requireRecentAuth(reason = 'This action needs you to confi
 
     try {
         toast(reason, 'info');
-        const provider = new GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account' });
+        // Ask the same provider the person signed in with.
+        const usesApple = user.providerData?.some((p) => p.providerId === 'apple.com');
+        const provider = usesApple ? new OAuthProvider('apple.com') : new GoogleAuthProvider();
+        if (!usesApple) provider.setCustomParameters({ prompt: 'select_account' });
         await reauthenticateWithPopup(user, provider);
         return true;
     } catch (error) {

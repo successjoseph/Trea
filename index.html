@@ -181,14 +181,17 @@
         .nav-group { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); padding: var(--s4) 10px var(--s1); }
         :root[data-sidebar="rail"] .nav-group { font-size: 0; padding: 0; height: 1px; width: 24px; background: var(--hairline); margin: var(--s2) auto; }
         .sheet { width: min(860px, 100%); height: min(620px, calc(100vh - 32px)); display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; }
-        @media (max-width: 767px) { .sheet { height: min(460px, calc(100vh - 32px)); } }
+        @media (max-width: 767px) { .sheet { height: min(600px, calc(100dvh - 32px)); } }
         .menu-pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 200px; border-radius: 10px; padding: 4px 0; }
         details[data-menu] > summary { list-style: none; } details[data-menu] > summary::-webkit-details-marker { display: none; }
 
-        .side-foot { padding: var(--s3); display: flex; flex-direction: column; gap: var(--s2); border-top: 1px solid var(--hairline); }
-        .side-balance { padding: var(--s2) 10px; white-space: nowrap; }
-        .theme-switch { display: flex; gap: 2px; padding: 2px; border-radius: var(--r-md); border: 1px solid var(--hairline); width: max-content; }
-        .theme-switch .icon-btn { width: 36px; height: 36px; }
+        .side-foot { padding: var(--s2) var(--s3); display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--hairline); }
+        .side-balance { padding: var(--s1) 10px var(--s2); white-space: nowrap; }
+        .side-reset { margin-left: auto; }
+        .foot-pair { display: flex; align-items: center; gap: var(--s2); }
+        .foot-pair .foot-row { flex: 1; min-width: 0; }
+        .theme-switch { display: flex; flex: none; gap: 2px; padding: 2px; border-radius: var(--r-md); border: 1px solid var(--hairline); width: max-content; }
+        .theme-switch .icon-btn { width: 30px; height: 30px; }
 
         /* Rail: icons only, labels become tooltips. */
         :root[data-sidebar="rail"] .side-top { flex-direction: column; padding: var(--s3) 0; }
@@ -203,6 +206,8 @@
         }
         :root[data-sidebar="rail"] .side-foot { align-items: center; padding: var(--s3) 0; }
         :root[data-sidebar="rail"] .theme-switch { flex-direction: column; }
+        :root[data-sidebar="rail"] .foot-pair { flex-direction: column; }
+        :root[data-sidebar="rail"] .side-reset { margin-left: 0; }
         :root[data-sidebar="rail"] .foot-row { justify-content: center; padding: 0; width: 40px; }
 
         .tip {
@@ -235,6 +240,8 @@
             :root[data-sidebar="rail"] .nav-label { position: static; width: auto; height: auto; clip: auto; }
             :root[data-sidebar="rail"] .side-foot { align-items: stretch; padding: var(--s3); }
             :root[data-sidebar="rail"] .theme-switch { flex-direction: row; }
+            :root[data-sidebar="rail"] .foot-pair { flex-direction: row; }
+            :root[data-sidebar="rail"] .side-reset { margin-left: auto; }
             :root[data-sidebar="rail"] .foot-row { justify-content: flex-start; padding: 0 10px; width: 100%; }
             :root[data-sidebar="rail"] .nav-group { font-size: 12px; padding: var(--s4) 10px var(--s1); height: auto; width: auto; background: none; margin: 0; }
             .nav-item, .foot-row { min-height: 44px; }

@@ -160,7 +160,7 @@ export function renderAuditDialog(seq) {
     const line = (label, value, mono = false) => value ? `<div class="hairline-t py-3">
         <p class="text-[13px] ink-3">${escapeHtml(label)}</p>
         <p class="mt-0.5 break-all ${mono ? 'font-mono text-[13px]' : 'text-[15px]'}">${escapeHtml(value)}</p></div>` : '';
-    return `<div class="surface-overlay rounded-[14px] w-full max-w-lg p-6 my-8" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+    return `<div class="surface-overlay rounded-[14px] w-full max-w-lg p-6 my-auto" role="dialog" aria-modal="true" aria-labelledby="panel-title">
         <div class="flex items-start justify-between gap-4 mb-4">
             <div class="min-w-0">
                 <p class="text-[13px] ink-3">Audit entry #${escapeHtml(String(e.seq ?? '-'))}</p>

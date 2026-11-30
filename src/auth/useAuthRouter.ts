@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { db, doc, getDoc, paths } from '../core/fb.js';
 import { state as legacyState, setSession } from '../core/state.js';
 import {
-    watchAuth, resolveAccess, signInWithGoogle, signInWithEmail, signUpWithEmail,
+    watchAuth, resolveAccess, signInWithGoogle, signInWithApple, signInWithEmail, signUpWithEmail,
     resendVerification, reloadUser, sendPasswordReset, startDemoSession,
     configureAuthPersistence, startIdleWatch, applyOrgSettings, signOutNow
 } from '../features/session.js';
@@ -52,7 +52,7 @@ const AUTH_MESSAGES: Record<string, string> = {
     'auth/network-request-failed': 'No connection. Check your network and try again.',
     'auth/user-disabled': 'This account has been disabled.',
     'auth/admin-restricted-operation': 'New sign-ups are turned off for this app. Sign in with an account that already exists, or ask an owner for a passcode.',
-    'auth/operation-not-allowed': 'Google sign-in is not turned on for this app yet. Use email and password instead.',
+    'auth/operation-not-allowed': 'That sign-in method is not turned on for this app yet. Use email and password instead.',
     'auth/account-exists-with-different-credential': 'That email already has an account with a password. Sign in with email and password.',
     'auth/popup-blocked': 'Your browser blocked the Google window. Allow pop-ups for this site and try again.'
 };
@@ -233,6 +233,16 @@ export function useAuthRouter() {
         }
     }), [withBusy]);
 
+    const signInApple = useCallback(() => withBusy(async () => {
+        try { await signInWithApple(); }
+        catch (error: any) {
+            if (error?.code !== 'auth/popup-closed-by-user' && error?.code !== 'auth/cancelled-popup-request') {
+                console.error('[auth] sign-in failed', error);
+                toastErr(authMessage(error));
+            }
+        }
+    }), [withBusy]);
+
     const forgotPassword = useCallback((email: string) => withBusy(async () => {
         if (!email) { toastErr('Type your email above first, then click Forgot password.'); return; }
         try { await sendPasswordReset(email); }
@@ -326,7 +336,7 @@ export function useAuthRouter() {
     return {
         gate, user, memberships, activeOrgId, rejected, onboardError, onboardCanGoBack, busy,
         NEW_ORG_VALUE,
-        signIn, signUp, signInGoogle, forgotPassword, checkVerified, resendVerify, signOut,
+        signIn, signUp, signInGoogle, signInApple, forgotPassword, checkVerified, resendVerify, signOut,
         joinCode, createOrgSubmit, startDemo, switchOrg, backToOrg
     };
 }

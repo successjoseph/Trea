@@ -22,7 +22,7 @@ const CONNECTION_STATUS = {
 const closeIcon = `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
 
 function panel(title, eyebrow, body) {
-    return `<div class="surface-overlay rounded-[14px] w-full max-w-lg p-6 my-8" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+    return `<div class="surface-overlay rounded-[14px] w-full max-w-lg p-6 my-auto" role="dialog" aria-modal="true" aria-labelledby="panel-title">
         <div class="flex items-start justify-between gap-4 mb-4">
             <div class="min-w-0">
                 ${eyebrow ? `<p class="text-[13px] ink-3">${escapeHtml(eyebrow)}</p>` : ''}

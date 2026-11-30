@@ -20,7 +20,7 @@ import { closingOf } from '../../features/snapshots.js';
 import { DEFAULT_CATEGORIES } from '../../data/transactions.js';
 import { pageTitle, button, select, statusDot, emptyState } from '../components.js';
 
-const TYPE_LABELS = { credit: 'Member payment', debit: 'Money out', income: 'Other money in', adjustment: 'Adjustment' };
+const TYPE_LABELS = { credit: 'Dues', debit: 'Money Out', income: 'Money In', adjustment: 'Adjustment' };
 const STATUS_WORDS = {
     [STATUS.PENDING]: ['Correctable', 'pending'],
     [STATUS.HELD]: ['Waiting for approval', 'held'],
@@ -131,9 +131,9 @@ function toolbar() {
                 aria-label="Search the ledger" value="${escapeHtml(f.text)}" autocomplete="off">
             <div class="w-[11rem]">${select({ id: 'filter-type', value: f.type, attrs: 'aria-label="Type"', options: [
                 { value: 'all', label: 'All types' },
-                { value: 'credit', label: 'Member payments' },
-                { value: 'debit', label: 'Money out' },
-                { value: 'income', label: 'Other money in' },
+                { value: 'credit', label: 'Dues' },
+                { value: 'debit', label: 'Money Out' },
+                { value: 'income', label: 'Money In' },
                 { value: 'adjustment', label: 'Adjustments' }
             ] })}</div>
             <button type="button" data-action="ledger:filters" aria-expanded="${String(filtersOpen)}" aria-controls="ledger-filters"
@@ -337,7 +337,7 @@ export function renderEntryDialog(id) {
         reversible ? button('Reverse', { action: 'tx:reverse', data: { id: tx.id }, tone: 'ghost' }) : ''
     ].filter(Boolean).join('');
 
-    return `<div class="surface-overlay rounded-[14px] w-full max-w-lg p-6 my-8" role="dialog" aria-modal="true" aria-labelledby="entry-title">
+    return `<div class="surface-overlay rounded-[14px] w-full max-w-lg p-6 my-auto" role="dialog" aria-modal="true" aria-labelledby="entry-title">
         <div class="flex items-start justify-between gap-4">
             <div class="min-w-0">
                 <p class="text-[13px] ink-3">${escapeHtml(TYPE_LABELS[tx.type] ?? tx.type)}</p>

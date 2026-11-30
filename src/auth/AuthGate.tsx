@@ -21,8 +21,7 @@ export function AuthGate({ router }: { router: Router }) {
                 <span className="text-green-500">A</span>
             </h1>
             <p className="ink-2 text-[15px] mb-8 text-center max-w-md">
-                A treasury that seals its own months, holds every entry for a correction window,
-                and never trusts the browser with permissions.
+                Record what comes in and goes out, and see where the money stands.
             </p>
 
             {router.gate === 'loading' && (
@@ -111,6 +110,14 @@ function SignInPanel({ router }: { router: Router }) {
                 onClick={() => router.signInGoogle()}
             >
                 Continue with Google
+            </button>
+            <button
+                type="button"
+                disabled={router.busy}
+                className="w-full mt-2 min-h-[44px] px-4 rounded-[10px] border border-[color:var(--edge)] font-medium hover:bg-[color:var(--hairline)] transition-colors disabled:opacity-60"
+                onClick={() => router.signInApple()}
+            >
+                Continue with Apple
             </button>
             <button
                 type="button"

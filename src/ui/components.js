@@ -187,11 +187,11 @@ export { fmt, escapeHtml };
  * back button steps between them.
  */
 export function tabs(view, items, current) {
-    return `<div class="flex gap-1 mb-8 overflow-x-auto overflow-y-hidden hairline-b" role="tablist" aria-label="Sections">
+    return `<div class="flex flex-wrap gap-0 sm:gap-1 mb-8 hairline-b" role="tablist" aria-label="Sections">
         ${items.map((t) => {
             const on = t.id === current;
             return `<button type="button" role="tab" aria-selected="${String(on)}" data-action="nav" data-target="${escapeHtml(view + '/' + t.id)}"
-                class="relative min-h-[44px] px-3 text-[15px] font-medium whitespace-nowrap rounded-t-[6px] focus-visible:outline-offset-[-2px] ${on ? '' : 'ink-3 hover:text-[color:var(--ink)]'}">
+                class="relative min-h-[44px] px-2 sm:px-3 text-sm sm:text-[15px] font-medium whitespace-nowrap rounded-t-[6px] focus-visible:outline-offset-[-2px] ${on ? '' : 'ink-3 hover:text-[color:var(--ink)]'}">
                 ${escapeHtml(t.label)}${t.count ? ` <span class="tabular-nums ink-3">${escapeHtml(String(t.count))}</span>` : ''}
                 ${on ? '<span class="absolute left-2 right-2 bottom-0 h-0.5 rounded-full bg-[color:var(--action)]" aria-hidden="true"></span>' : ''}
             </button>`;

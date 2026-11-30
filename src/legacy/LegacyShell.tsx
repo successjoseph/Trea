@@ -58,7 +58,7 @@ export function LegacyShell({ router }: { router: Router }) {
                                 <option value={router.NEW_ORG_VALUE}>+ Join or create</option>
                             </select>
                         )}
-                        <button data-action="export:workbook" data-perm="data.export" className="inline-flex items-center gap-2 min-h-[36px] px-3 rounded-[10px] border border-[color:var(--edge)] text-sm font-medium hover:bg-[color:var(--hairline)]">
+                        <button data-action="export:workbook" data-perm="data.export" title="Download everything as an Excel workbook" className="inline-flex items-center gap-2 min-h-[36px] px-3 rounded-[10px] border border-[color:var(--edge)] text-sm font-medium hover:bg-[color:var(--hairline)]">
                             <svg className="icon icon-16" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5M12 15V3" /></svg>
                             <span className="hidden sm:inline">Export</span>
                             <span className="sr-only sm:hidden">Export</span>

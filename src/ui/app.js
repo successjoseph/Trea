@@ -210,6 +210,7 @@ function renderSidebar() {
             <button class="icon-btn side-toggle" data-action="sidebar:toggle" data-tip="${rail ? 'Expand sidebar' : 'Collapse sidebar'} (Ctrl+B)"
                 aria-label="${rail ? 'Expand sidebar' : 'Collapse sidebar'}" aria-expanded="${String(!rail)}" aria-controls="sidebar-nav">${icon('panel')}</button>
             <span class="side-brand">Trea</span>
+            ${state.session?.demo ? `<button class="icon-btn side-reset" data-action="demo:reset" data-tip="Reset demo data" aria-label="Reset demo data">${icon('reset')}</button>` : ''}
             <button class="icon-btn menu-btn ml-auto" data-action="drawer:close" aria-label="Close menu">${icon('close')}</button>
         </div>
 
@@ -223,6 +224,9 @@ function renderSidebar() {
                     ${icon(v.id)}<span class="nav-label">${escapeHtml(v.label)}</span><kbd class="nav-key">${v.key}</kbd>
                 </button>`).join('')}`;
             }).join('')}
+            ${can('settings.manage') ? `<button class="nav-item" data-action="settings:open" data-section="connections" data-tip="Connections (C)" aria-haspopup="dialog">
+                ${icon('connections')}<span class="nav-label">Connections</span><kbd class="nav-key">c</kbd>
+            </button>` : ''}
         </nav>
 
         <div class="side-foot">
@@ -233,18 +237,15 @@ function renderSidebar() {
             <button class="foot-row" data-action="settings:open" data-tip="Settings (S)" aria-label="Settings" aria-haspopup="dialog">
                 ${icon('settings')}<span class="foot-label">Settings</span><kbd class="nav-key foot-label">S</kbd>
             </button>
-            <button class="foot-row" data-action="palette" data-tip="Search and commands (Ctrl+K)" aria-label="Search and commands">
-                ${icon('search')}<span class="foot-label">Search</span><kbd class="nav-key foot-label">Ctrl K</kbd>
+            <div class="foot-pair">
+            <button class="foot-row" data-action="signout" data-tip="Sign out" aria-label="Sign out">
+                ${icon('signout')}<span class="foot-label">Sign out</span>
             </button>
-            ${state.session?.demo ? `<button class="foot-row" data-action="demo:reset" data-tip="Reset demo data" aria-label="Reset demo data">
-                ${icon('reset')}<span class="foot-label">Reset demo data</span></button>` : ''}
             <div class="theme-switch" role="group" aria-label="Theme">
                 ${THEMES.map(([id, label]) => `<button class="icon-btn" data-action="theme:set" data-pref="${id}" aria-pressed="${String(pref === id)}"
                     aria-label="${label} theme" data-tip="${label}">${icon(id === 'system' ? 'system' : id === 'light' ? 'sun' : 'moon')}</button>`).join('')}
             </div>
-            <button class="foot-row" data-action="signout" data-tip="Sign out" aria-label="Sign out">
-                ${icon('signout')}<span class="foot-label">Sign out</span>
-            </button>
+            </div>
         </div>`;
 }
 
@@ -417,7 +418,7 @@ function openPanel(markup, trigger = null) {
         panelReturnFocus = trigger ?? document.activeElement;
         overlay = document.createElement('div');
         overlay.id = 'panel-dialog';
-        overlay.className = 'fixed inset-0 z-[100] bg-black/60 flex items-start sm:items-center justify-center p-4 overflow-y-auto';
+        overlay.className = 'fixed inset-0 z-[100] bg-black/60 flex justify-center p-4 overflow-y-auto';
         overlay.addEventListener('click', (e) => { if (e.target === overlay) closePanel(); });
         overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePanel(); } });
         document.body.appendChild(overlay);
@@ -925,7 +926,7 @@ function registerActions() {
     }));
 
     /* --- settings --- */
-    onAction('settings:open', () => openSettings());
+    onAction('settings:open', ({ section }) => openSettings(section));
     onAction('settings:close', () => closeSettings());
     onAction('settings:section', ({ section }) => switchSettingsSection(section));
     onAction('settings:list', () => { settingsPhoneList = true; renderSettingsWindow(); $('#settings-window [data-action="settings:section"]')?.focus(); });
@@ -1109,7 +1110,7 @@ function openEntryDialog(id, trigger) {
         entryReturnFocus = trigger;
         overlay = document.createElement('div');
         overlay.id = 'entry-dialog';
-        overlay.className = 'fixed inset-0 z-[100] bg-black/60 flex items-start sm:items-center justify-center p-4 overflow-y-auto';
+        overlay.className = 'fixed inset-0 z-[100] bg-black/60 flex justify-center p-4 overflow-y-auto';
         overlay.addEventListener('click', (e) => { if (e.target === overlay) closeEntryDialog(); });
         overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeEntryDialog(); } });
         document.body.appendChild(overlay);
