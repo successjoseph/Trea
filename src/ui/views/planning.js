@@ -11,9 +11,66 @@ import { monthLabel, monthKey } from '../../core/time.js';
 import { can } from '../../core/rbac.js';
 import { budgetUtilisation, goalProgress } from '../../features/analytics.js';
 import { dueRecurring } from '../../features/records.js';
-import { pageTitle, button, statusDot, listRow, showToggle, tabs } from '../components.js';
+import { pageTitle, button, statusDot, listRow, showToggle, tabs, factRow, INPUT_CLASS } from '../components.js';
+import { forecast, daysCashOnHand, compareForecasts } from '../../calc/forecast.js';
+import { countedEntries } from '../../features/books.js';
+import { dayKey } from '../../core/time.js';
 
-const TABS = ['budgets', 'goals', 'recurring'];
+const TABS = ['budgets', 'goals', 'recurring', 'forecast'];
+
+/* -------------------------------------------------------------- Forecast */
+
+/** What-if settings live for the visit only: they are a sketch, not a record. */
+const whatIf = { months: 6, incomeChangePct: 0, spendChangePct: 0, adjustments: [] };
+export const forecastSettings = () => whatIf;
+export function setForecast(patch) { Object.assign(whatIf, patch); }
+
+function forecastTab() {
+    const base = {
+        startBalanceMinor: state.totals.balanceMinor,
+        fromMonth: monthKey(), months: whatIf.months, todayKey: dayKey(),
+        entries: countedEntries(), recurring: state.recurring, invoices: state.invoices ?? [], loans: state.loans ?? []
+    };
+    const plain = forecast(base);
+    const changed = whatIf.incomeChangePct || whatIf.spendChangePct || whatIf.adjustments.length;
+    const sketch = changed ? forecast({ ...base, incomeChangePct: whatIf.incomeChangePct, spendChangePct: whatIf.spendChangePct, adjustments: whatIf.adjustments }) : null;
+    const shown = sketch ?? plain;
+    const days = daysCashOnHand(state.totals.balanceMinor, countedEntries(), { todayKey: dayKey() });
+    const cmp = sketch ? compareForecasts(plain, sketch) : null;
+
+    const controls = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6 max-w-[720px]">
+        <label class="block"><span class="block text-[13px] ink-3 mb-1">Months ahead</span>
+            <select class="${INPUT_CLASS}" data-change="forecast:months">${[3, 6, 12, 18].map((m) => `<option value="${m}"${m === whatIf.months ? ' selected' : ''}>${m}</option>`).join('')}</select></label>
+        <label class="block"><span class="block text-[13px] ink-3 mb-1">Income change %</span>
+            <input class="${INPUT_CLASS}" type="number" step="5" value="${whatIf.incomeChangePct}" data-change="forecast:income"></label>
+        <label class="block"><span class="block text-[13px] ink-3 mb-1">Spending change %</span>
+            <input class="${INPUT_CLASS}" type="number" step="5" value="${whatIf.spendChangePct}" data-change="forecast:spend"></label>
+        <div class="flex items-end">${button('Add a what-if', { action: 'forecast:add', tone: 'ghost' })}</div>
+    </div>
+    ${whatIf.adjustments.length ? `<ul class="hairline-b mb-6">${whatIf.adjustments.map((a, i) => listRow({
+        title: a.label,
+        details: escapeHtml(`${a.kind === 'once' ? 'Once in' : 'Every month from'} ${monthLabel(a.fromMonth)}`),
+        right: `<span class="flex items-center gap-3"><span class="text-[15px] tabular-nums">${escapeHtml(fmt(a.amountMinor, { showSign: true }))}</span>
+            ${button('Remove', { action: 'forecast:remove', data: { index: i }, tone: 'ghost', size: 'sm' })}</span>`
+    })).join('')}</ul>` : ''}`;
+
+    const headline = shown.firstShortMonth
+        ? statusDot(`Money runs out in ${monthLabel(shown.firstShortMonth)}`, 'danger')
+        : statusDot(`Lowest point ${fmt(shown.lowest.closingMinor)} in ${monthLabel(shown.lowest.monthKey)}`, 'active');
+
+    return `<p class="text-[13px] ink-3 mb-6 max-w-[70ch]">Built from recurring entries, unpaid invoices, loan schedules and the average of the last three months. A sketch to plan with, not a promise.</p>
+        ${factRow('Now', fmt(state.totals.balanceMinor), { strong: true })}
+        ${factRow('Days of cash at the recent rate of spending', days === null ? 'No spending in 90 days' : `${days} days`)}
+        ${factRow('Usual month (last three)', `in ${fmt(shown.usual.inMinor)} · out ${fmt(shown.usual.outMinor)}`)}
+        <p class="text-[15px] mt-6 mb-6">${headline}</p>
+        ${controls}
+        <ul class="hairline-b">${shown.rows.map((r, i) => listRow({
+            title: monthLabel(r.monthKey),
+            details: escapeHtml(`In ${fmt(r.inMinor)} · out ${fmt(r.outMinor)}${r.items.some((x) => x.kind === 'invoice') ? ' · includes invoices due' : ''}${r.items.some((x) => x.kind === 'loan') ? ' · loan payments' : ''}`),
+            right: `<span class="text-right"><span class="block text-[15px] font-semibold tabular-nums ${r.closingMinor < 0 ? 'text-rose-700 dark:text-rose-400' : ''}">${escapeHtml(fmt(r.closingMinor))}</span>
+                ${cmp ? `<span class="block text-[13px] ink-3 tabular-nums">${escapeHtml(fmt(cmp[i].differenceMinor, { showSign: true }))} vs now</span>` : ''}</span>`
+        })).join('')}</ul>`;
+}
 let showArchivedGoals = false;
 export function toggleArchivedGoals() { showArchivedGoals = !showArchivedGoals; }
 
@@ -157,13 +214,14 @@ export function render() {
         goals: can('goal.manage') ? button('New goal', { action: 'goal:new' }) : '',
         recurring: can('recurring.manage') ? button('New recurring', { action: 'recurring:new' }) : ''
     }[tab];
-    const body = { budgets: budgetsTab, goals: goalsTab, recurring: recurringTab }[tab]();
+    const body = { budgets: budgetsTab, goals: goalsTab, recurring: recurringTab, forecast: forecastTab }[tab]();
     return `
         ${pageTitle('Planning', '', newButton)}
         ${tabs('planning', [
             { id: 'budgets', label: 'Budgets' },
             { id: 'goals', label: 'Goals' },
-            { id: 'recurring', label: 'Recurring', count: dueRecurring().length || '' }
+            { id: 'recurring', label: 'Recurring', count: dueRecurring().length || '' },
+            { id: 'forecast', label: 'Forecast' }
         ], tab)}
         ${body}`;
 }

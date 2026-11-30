@@ -129,6 +129,10 @@ function SignInPanel({ router }: { router: Router }) {
             <p className="text-xs ink-3 mt-4 text-center">
                 The demo runs entirely in your browser with sample data. Nothing is sent anywhere.
             </p>
+            <p className="text-xs ink-3 mt-3 text-center">
+                By signing in you agree to the <a href="/terms.html" target="_blank" rel="noopener" className="underline">terms of use</a> and
+                {' '}<a href="/privacy.html" target="_blank" rel="noopener" className="underline">privacy notice</a>.
+            </p>
         </div>
     );
 }

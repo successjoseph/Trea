@@ -29,6 +29,7 @@ import { balanceAsOf, effectiveMonthKey, isCounted, groupByMonth } from '../data
 import { readAmountMinor } from '../core/money.js';
 import { logAudit, AUDIT_CATEGORY } from '../data/audit.js';
 import { demoSet } from './demo.js';
+import { amendmentDeltas } from '../calc/periods.js';
 
 /** Guards against two concurrent rollovers in the same tab. */
 let rolloverInFlight = null;
@@ -211,6 +212,11 @@ export function balanceSeries() {
             .filter((s) => s.auto !== false)
             .map((s) => [s.monthKey ?? s.id, closingOf(s)])
     );
+
+    // A month reopened and closed again moves its own closing figure and every
+    // later sealed one by the same amount.
+    const delta = amendmentDeltas(state.snapshots, state.periods ?? []);
+    for (const [mk, closing] of sealed) sealed.set(mk, closing + delta(mk));
 
     const months = groupByMonth(state.transactions);
     if (months.length === 0) return [];

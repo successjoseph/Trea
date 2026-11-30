@@ -21,7 +21,7 @@
  * both document shapes.
  */
 import {
-    db, collection, query, limit, onSnapshot, doc, getDocs, orderBy, startAfter, paths
+    db, collection, query, limit, onSnapshot, doc, getDocs, orderBy, startAfter, paths, BOOK_COLLECTIONS
 } from '../core/fb.js';
 import { state } from '../core/state.js';
 import { emit, EVENTS } from '../core/bus.js';
@@ -146,6 +146,20 @@ export function subscribeAll(orgId) {
             emit(event, state[key]);
         }, (e) => onListenerError(key, e)));
     }
+
+    // The books. Employees and payroll are readable only with payroll access;
+    // for everyone else the listener is denied and the list stays empty.
+    for (const key of BOOK_COLLECTIONS) {
+        track(onSnapshot(collection(db, paths[key](orgId)), (snap) => {
+            state[key] = docsOf(snap);
+            emit(EVENTS.BOOKS_CHANGED, key);
+        }, (e) => onListenerError(key, e)));
+    }
+
+    track(onSnapshot(doc(db, paths.taxProfile(orgId)), (snap) => {
+        state.taxProfile = snap.data() ?? {};
+        emit(EVENTS.BOOKS_CHANGED, 'taxProfile');
+    }, (e) => onListenerError('tax profile', e)));
 
     track(onSnapshot(doc(db, paths.settings(orgId)), (snap) => {
         state.org = { id: orgId, ...(snap.data() ?? {}) };

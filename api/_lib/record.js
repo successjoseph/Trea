@@ -8,9 +8,12 @@
  *      marker without its entry or the other way round.
  *
  * Server entries skip the correction window (status 'active'): the provider is
- * the source of truth and the owner can still reverse an entry. An event dated
- * in a month that is already sealed is booked to the current month, with the
- * real date kept in the note, so sealed totals never change.
+ * the source of truth and the owner can still reverse an entry.
+ *
+ * Periods follow the same rule as manual records and imports (see
+ * src/calc/periods.js): the entry keeps its real date, and if that month is
+ * closed it counts in the current month, marked with `lateFrom`. A closed
+ * month is one that is sealed or locked, unless it has been reopened.
  */
 import { db, FieldValue } from './admin.js';
 import { sha256 } from './crypto.js';
@@ -27,10 +30,10 @@ export function toTransaction(move, { provider, connectionId, nowMs, sealedMonth
     const realDay = lagosDay(move.occurredAtMs);
     const realMonth = realDay.slice(0, 7);
     const late = sealedMonths.has(realMonth);
-    const effectiveDate = late ? lagosDay(nowMs) : realDay;
+    const countsIn = late ? lagosMonth(nowMs) : realMonth;
     const signed = move.direction === 'out' ? -move.amountMinor : move.amountMinor;
     const notes = [];
-    if (late) notes.push(`Happened on ${realDay}, after that month was sealed.`);
+    if (late) notes.push(`Happened on ${realDay}, after that month was closed. Counted in ${countsIn}.`);
     if (move.currency !== 'NGN') notes.push(`Provider currency ${move.currency}. Convert before tax use.`);
     if (move.needsReview) notes.push('Check this amount against your ' + provider.name + ' dashboard.');
 
@@ -46,8 +49,9 @@ export function toTransaction(move, { provider, connectionId, nowMs, sealedMonth
         source: provider.id,
         note: notes.join(' ').slice(0, 1000),
         reference: String(move.reference ?? '').slice(0, 300),
-        effectiveDate,
-        monthKey: effectiveDate.slice(0, 7),
+        effectiveDate: realDay,
+        monthKey: countsIn,
+        lateFrom: late ? realMonth : null,
         occurredAtMs: move.occurredAtMs,
 
         status: 'active',
@@ -71,8 +75,13 @@ async function sealedMonthsFor(orgRef, moves, nowMs) {
     const months = [...new Set(moves.map((m) => lagosMonth(m.occurredAtMs)))].filter((mk) => mk < current);
     const sealed = new Set();
     await Promise.all(months.map(async (mk) => {
-        const snap = await orgRef.collection('snapshots').doc(mk).get();
-        if (snap.exists) sealed.add(mk);
+        const [snap, period] = await Promise.all([
+            orgRef.collection('snapshots').doc(mk).get(),
+            orgRef.collection('periods').doc(mk).get()
+        ]);
+        const p = period.exists ? period.data() : {};
+        const isSealed = snap.exists && snap.data()?.auto !== false;
+        if (p.locked || (isSealed && !p.reopened)) sealed.add(mk);
     }));
     return sealed;
 }

@@ -111,7 +111,7 @@ export async function archiveMember(email) {
 /* ------------------------------------------------------- Users and roles */
 
 /** Owners are never assignable through a role change: ownership is only created by org creation. */
-export const ASSIGNABLE_ROLES = [ROLES.ADMIN, ROLES.TRUSTEE, ROLES.VIEWER];
+export const ASSIGNABLE_ROLES = [ROLES.ADMIN, ROLES.ACCOUNTANT, ROLES.TRUSTEE, ROLES.VIEWER];
 
 /** The role record for a person in the active org, found by email for display. */
 function roleRecordFor(email) {

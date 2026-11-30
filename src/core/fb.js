@@ -76,5 +76,18 @@ export const paths = {
     reconciliations: (org) => `orgs/${org}/reconciliations`,
     settings: (org) => `orgs/${org}/meta/settings`,
     connections: (org) => `orgs/${org}/connections`,
-    apiKeys: (org) => `orgs/${org}/api_keys`
+    apiKeys: (org) => `orgs/${org}/api_keys`,
+    periods: (org) => `orgs/${org}/periods`,
+    journals: (org) => `orgs/${org}/journals`,
+    accounts: (org) => `orgs/${org}/accounts`,
+    fxRates: (org) => `orgs/${org}/fx_rates`,
+    employees: (org) => `orgs/${org}/employees`,
+    payrollRuns: (org) => `orgs/${org}/payroll_runs`,
+    assets: (org) => `orgs/${org}/assets`,
+    loans: (org) => `orgs/${org}/loans`,
+    invoices: (org) => `orgs/${org}/invoices`,
+    taxProfile: (org) => `orgs/${org}/meta/tax`
 };
+
+/** The collections added for the books. One list so live, demo and the store agree. */
+export const BOOK_COLLECTIONS = ['periods', 'journals', 'accounts', 'fxRates', 'employees', 'payrollRuns', 'assets', 'loans', 'invoices'];

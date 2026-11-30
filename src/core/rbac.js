@@ -12,6 +12,7 @@ import { state } from './state.js';
 export const ROLES = {
     OWNER: 'owner',
     ADMIN: 'admin',
+    ACCOUNTANT: 'accountant',
     TRUSTEE: 'trustee',
     VIEWER: 'viewer'
 };
@@ -19,6 +20,7 @@ export const ROLES = {
 export const ROLE_LABELS = {
     owner: 'Owner',
     admin: 'Admin',
+    accountant: 'Accountant',
     trustee: 'Trustee',
     viewer: 'Viewer'
 };
@@ -26,6 +28,7 @@ export const ROLE_LABELS = {
 export const ROLE_DESCRIPTIONS = {
     owner: 'Full control, including managing people and org settings. Cannot be removed by anyone but another owner.',
     admin: 'Runs day-to-day treasury: records money in and out, manages members, budgets and goals.',
+    accountant: 'Keeps the books: records entries, posts journals, runs payroll and tax, and can reopen or lock a closed month.',
     trustee: 'Oversight only. Reviews and approves large spends, reconciles against the bank, reads the full audit trail.',
     viewer: 'Read-only access to balances and reports.'
 };
@@ -48,7 +51,14 @@ export const PERMISSIONS = {
     'data.import': 'Bulk-import transactions',
     'roles.manage': 'Change roles, suspend and revoke people',
     'invite.create': 'Issue passcodes to invite people',
-    'settings.manage': 'Change org settings'
+    'settings.manage': 'Change org settings',
+    'period.manage': 'Reopen, close and lock months',
+    'journal.post': 'Post journals, accounts and exchange rates',
+    'tax.manage': 'Change the tax profile',
+    'payroll.manage': 'See and run payroll',
+    'asset.manage': 'Manage the asset register',
+    'loan.manage': 'Manage loans',
+    'invoice.manage': 'Create and issue invoices'
 };
 
 const MATRIX = {
@@ -56,7 +66,14 @@ const MATRIX = {
     admin: [
         'tx.create', 'tx.correct', 'tx.void', 'member.manage', 'snapshot.create',
         'budget.manage', 'goal.manage', 'recurring.manage', 'audit.view',
-        'data.export', 'data.import', 'invite.create'
+        'data.export', 'data.import', 'invite.create',
+        'asset.manage', 'loan.manage', 'invoice.manage'
+    ],
+    accountant: [
+        'tx.create', 'tx.correct', 'tx.void', 'snapshot.create', 'reconcile.manage',
+        'audit.view', 'data.export', 'data.import',
+        'period.manage', 'journal.post', 'tax.manage', 'payroll.manage',
+        'asset.manage', 'loan.manage', 'invoice.manage'
     ],
     trustee: [
         'tx.approve', 'reconcile.manage', 'audit.view', 'data.export', 'snapshot.create'

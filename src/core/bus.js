@@ -38,6 +38,7 @@ export const EVENTS = {
     SETTINGS_CHANGED: 'settings:changed',
     CONNECTIONS_CHANGED: 'connections:changed',
     API_KEYS_CHANGED: 'apikeys:changed',
+    BOOKS_CHANGED: 'books:changed',
     PENDING_TICK: 'pending:tick',
     ALERTS_CHANGED: 'alerts:changed',
     VIEW_CHANGED: 'view:changed',

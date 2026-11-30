@@ -24,6 +24,17 @@ export const state = {
     reconciliations: [],
     connections: [],
     apiKeys: [],
+    periods: [],
+    journals: [],
+    accounts: [],
+    fxRates: [],
+    employees: [],
+    payrollRuns: [],
+    assets: [],
+    loans: [],
+    invoices: [],
+    /** Tax profile (orgs/{org}/meta/tax): entity type, TIN, VAT registration, year end. */
+    taxProfile: {},
     alerts: [],
     /** Derived totals, recomputed by the ledger engine on every tx change. */
     totals: {

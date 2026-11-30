@@ -243,6 +243,47 @@ export function showToggle(label, action, data = {}) {
 }
 
 /** A faint one-liner under a page title or above a list. */
+/** A dialog shown with openPanel: title, optional kicker, body, and footer buttons. */
+export function panel({ title, kicker = '', body = '', footer = '', wide = false }) {
+    return `<div class="surface-overlay rounded-[14px] w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} p-6 my-auto" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+        <div class="flex items-start justify-between gap-4 mb-4">
+            <div class="min-w-0">
+                ${kicker ? `<p class="text-[13px] ink-3">${escapeHtml(kicker)}</p>` : ''}
+                <h3 id="panel-title" class="text-lg font-semibold mt-0.5 break-words">${escapeHtml(title)}</h3>
+            </div>
+            <button type="button" data-action="panel:close" class="icon-btn shrink-0" aria-label="Close">
+                <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        ${body}
+        ${footer ? `<div class="flex flex-wrap justify-end gap-2 mt-6">${footer}</div>` : ''}
+    </div>`;
+}
+
+/** A label and a value on one hairline row, for dialogs and summaries. */
+export function factRow(label, value, { strong = false } = {}) {
+    return `<div class="hairline-t py-2.5 flex items-baseline justify-between gap-4">
+        <span class="text-[13px] ink-3">${escapeHtml(label)}</span>
+        <span class="text-[15px] tabular-nums text-right ${strong ? 'font-semibold' : ''}">${escapeHtml(value)}</span></div>`;
+}
+
+/** A money statement: sections of rows with a total under each. */
+export function statementBlock(title, rows, total, { totalLabel = 'Total' } = {}) {
+    return `<h3 class="text-[15px] font-semibold mt-8 mb-1">${escapeHtml(title)}</h3>
+        <ul>${rows.map((r) => `<li class="hairline-t py-2 flex items-baseline justify-between gap-4">
+            <span class="text-[15px] min-w-0 truncate">${escapeHtml(r.label)}</span>
+            <span class="text-[15px] tabular-nums">${escapeHtml(fmt(r.amountMinor))}</span></li>`).join('')
+            || '<li class="hairline-t py-2 text-[13px] ink-3">None</li>'}
+        <li class="hairline-t py-2 flex items-baseline justify-between gap-4 font-semibold">
+            <span>${escapeHtml(totalLabel)}</span><span class="tabular-nums">${escapeHtml(fmt(total))}</span></li></ul>`;
+}
+
+/** Shown wherever a figure comes from tax rules that have not been checked against the law. */
+export function unverifiedNote(text = 'Tax rates here are from published summaries and have not been checked against the official text. Check them before you file. These are calculations, not tax advice.') {
+    return `<p class="text-[13px] mb-6 max-w-[70ch] flex gap-2 items-start">
+        <span class="w-2 h-2 rounded-full shrink-0 bg-amber-500 mt-1.5" aria-hidden="true"></span>
+        <span class="ink-2">${escapeHtml(text)}</span></p>`;
+}
+
 export function faint(text) {
     return `<p class="text-[13px] ink-3 mb-6 max-w-[70ch]">${escapeHtml(text)}</p>`;
 }

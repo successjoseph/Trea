@@ -78,11 +78,19 @@ service cloud.firestore {
         'tx.create', 'tx.correct', 'tx.correct.any', 'tx.void', 'tx.approve',
         'member.manage', 'snapshot.create', 'budget.manage', 'goal.manage',
         'recurring.manage', 'reconcile.manage', 'audit.view', 'data.export',
-        'data.import', 'roles.manage', 'settings.manage', 'invite.create'
+        'data.import', 'roles.manage', 'settings.manage', 'invite.create',
+        'period.manage', 'journal.post', 'tax.manage', 'payroll.manage',
+        'asset.manage', 'loan.manage', 'invoice.manage'
       ] : role == 'admin' ? [
         'tx.create', 'tx.correct', 'tx.void', 'member.manage', 'snapshot.create',
         'budget.manage', 'goal.manage', 'recurring.manage', 'audit.view',
-        'data.export', 'data.import', 'invite.create'
+        'data.export', 'data.import', 'invite.create',
+        'asset.manage', 'loan.manage', 'invoice.manage'
+      ] : role == 'accountant' ? [
+        'tx.create', 'tx.correct', 'tx.void', 'snapshot.create', 'reconcile.manage',
+        'audit.view', 'data.export', 'data.import',
+        'period.manage', 'journal.post', 'tax.manage', 'payroll.manage',
+        'asset.manage', 'loan.manage', 'invoice.manage'
       ] : role == 'trustee' ? [
         'tx.approve', 'reconcile.manage', 'audit.view', 'data.export', 'snapshot.create'
       ] : [];
@@ -106,8 +114,9 @@ service cloud.firestore {
 
     // Strict ordering used for the role ceiling. Higher outranks lower.
     function rank(role) {
-      return role == 'owner' ? 4
-        : role == 'admin' ? 3
+      return role == 'owner' ? 5
+        : role == 'admin' ? 4
+        : role == 'accountant' ? 3
         : role == 'trustee' ? 2
         : role == 'viewer' ? 1
         : 0;
@@ -169,7 +178,7 @@ service cloud.firestore {
           && userId == uid()
           && request.resource.data.orgId == orgId
           && request.resource.data.status == 'active'
-          && request.resource.data.role in ['owner', 'admin', 'trustee', 'viewer']
+          && request.resource.data.role in ['owner', 'admin', 'accountant', 'trustee', 'viewer']
           && (
             // Joined with a passcode.
             (request.resource.data.role != 'owner'
@@ -256,7 +265,7 @@ service cloud.firestore {
       // ------------------------------------------------------------- settings
       match /meta/{docId} {
         allow read: if member(org);
-        allow write: if can(org, 'settings.manage');
+        allow write: if docId == 'tax' ? can(org, 'tax.manage') : can(org, 'settings.manage');
       }
 
       // ---------------------------------------------------------- connections
@@ -347,6 +356,17 @@ service cloud.firestore {
           && (data.type != 'credit' || data.amountMinor > 0);
       }
 
+      // A month takes new entries unless it is locked, or sealed by its
+      // month-end snapshot and not reopened. Mirrors src/calc/periods.js.
+      function monthOpen(mk) {
+        let p = /databases/$(database)/documents/orgs/$(org)/periods/$(mk);
+        let s = /databases/$(database)/documents/orgs/$(org)/snapshots/$(mk);
+        let locked = exists(p) && get(p).data.get('locked', false) == true;
+        let reopened = exists(p) && get(p).data.get('reopened', false) == true;
+        let sealed = exists(s) && get(s).data.get('auto', true) != false;
+        return !locked && (!sealed || reopened);
+      }
+
       function windowOk(data) {
         return data.releaseAtMs is int
           && data.releaseAtMs > request.time.toMillis()
@@ -359,6 +379,7 @@ service cloud.firestore {
         allow create: if can(org, 'tx.create')
           && txShapeOk(request.resource.data)
           && windowOk(request.resource.data)
+          && monthOpen(request.resource.data.monthKey)
           && request.resource.data.status == 'pending'
           && request.resource.data.createdBy == email()
           && request.resource.data.get('approvedAtMs', null) == null;
@@ -377,6 +398,8 @@ service cloud.firestore {
             && unchanged('type')
             && unchanged('status')
             && unchanged('approvalRequired')
+            && unchanged('monthKey')
+            && unchanged('lateFrom')
           )
           || (
             member(org)
@@ -457,6 +480,78 @@ service cloud.firestore {
         allow create: if can(org, 'reconcile.manage')
           && request.resource.data.by == email();
         allow update, delete: if false;
+      }
+
+      // ---------------------------------------------------------------- books
+
+      // Months: reopen, close again, lock. A locked month never changes again.
+      match /periods/{mk} {
+        allow read: if member(org);
+        allow create: if can(org, 'period.manage')
+          && request.resource.data.monthKey == mk;
+        allow update: if can(org, 'period.manage')
+          && resource.data.get('locked', false) != true
+          && request.resource.data.monthKey == mk;
+        allow delete: if false;
+      }
+
+      // Journals are never deleted or edited; a void only adds the void fields.
+      match /journals/{id} {
+        allow read: if member(org);
+        allow create: if can(org, 'journal.post')
+          && request.resource.data.lines is list
+          && request.resource.data.lines.size() >= 2
+          && request.resource.data.monthKey is string
+          && monthOpen(request.resource.data.monthKey)
+          && request.resource.data.createdBy == email()
+          && request.resource.data.get('voidedAtMs', null) == null;
+        allow update: if can(org, 'journal.post')
+          && resource.data.get('voidedAtMs', null) == null
+          && monthOpen(resource.data.monthKey)
+          && request.resource.data.voidedBy == email()
+          && changedKeys().hasOnly(['voidedAtMs', 'voidedBy', 'voidReason', 'updatedAtMs', 'updatedBy']);
+        allow delete: if false;
+      }
+
+      match /accounts/{code} {
+        allow read: if member(org);
+        allow create, update: if can(org, 'journal.post');
+        allow delete: if false;
+      }
+
+      match /fx_rates/{id} {
+        allow read: if member(org);
+        allow create: if can(org, 'journal.post');
+        allow update, delete: if false;
+      }
+
+      // Salaries are private: only people who run payroll can read them.
+      match /employees/{id} {
+        allow read, create, update: if can(org, 'payroll.manage');
+        allow delete: if false;
+      }
+
+      match /payroll_runs/{id} {
+        allow read, create, update: if can(org, 'payroll.manage');
+        allow delete: if false;
+      }
+
+      match /assets/{id} {
+        allow read: if member(org);
+        allow create, update: if can(org, 'asset.manage');
+        allow delete: if false;
+      }
+
+      match /loans/{id} {
+        allow read: if member(org);
+        allow create, update: if can(org, 'loan.manage');
+        allow delete: if false;
+      }
+
+      match /invoices/{id} {
+        allow read: if member(org);
+        allow create, update: if can(org, 'invoice.manage');
+        allow delete: if false;
       }
     }
 

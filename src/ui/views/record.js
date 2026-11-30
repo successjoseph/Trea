@@ -17,6 +17,7 @@ import { latestEntryMonth } from '../../features/snapshots.js';
 import { windowSeconds } from '../../features/pending.js';
 import { knownCategories } from '../../features/search.js';
 import { pageTitle, field, input, select, statusDot } from '../components.js';
+import { vatOn, whtTypes } from '../../calc/tax/engine.js';
 
 const TYPES = [
     { id: 'credit', label: 'Dues', noun: 'payment', category: 'Dues' },
@@ -274,6 +275,7 @@ export function render() {
     const dateField = field('Date', input({ id: 'rec-date', type: 'date', value: date, attrs: `max="${today}"` }));
 
     const blocked = type === 'credit' && !members.length;
+    const extraFields = type === 'credit' ? '' : taxAndCurrencyFields(type);
 
     return `
         ${pageTitle('Record an entry')}
@@ -284,6 +286,7 @@ export function render() {
             ${reasonField}
             ${referenceField}
             ${dateField}
+            ${extraFields}
             <div class="mt-6">
                 <button id="rec-submit" type="submit" data-action="tx:create" data-type="${type}" ${blocked ? 'disabled' : ''}
                     class="w-full sm:w-auto inline-flex items-center justify-center min-h-[44px] px-6 rounded-[10px] text-[15px] font-medium text-white bg-[color:var(--action-fill)] hover:brightness-90 disabled:opacity-50 transition-[filter]">${escapeHtml(buttonLabel(type, amountMinor() || (draftAmount ? Math.abs(toMinor(draftAmount)) || 0 : 0)))}</button>
@@ -292,6 +295,62 @@ export function render() {
             </div>
         </form>
         ${recentEntries()}`;
+}
+
+/* -------------------------------------------- Optional tax and currency */
+
+const CURRENCIES = ['NGN', 'USD', 'GBP', 'EUR'];
+
+/** Closed by default: most entries need none of this. */
+function taxAndCurrencyFields(type) {
+    const out = type === 'debit';
+    const vat = select({ id: 'rec-vat-treatment', value: 'none', options: [
+        { value: 'none', label: 'No VAT on this' },
+        { value: 'standard', label: 'Includes VAT' },
+        { value: 'zero', label: 'Zero-rated' },
+        { value: 'exempt', label: 'Exempt' }] });
+    const wht = select({ id: 'rec-wht-type', value: '', options: [{ value: '', label: 'None' }, ...whtTypes(dayKey()).map((t) => ({ value: t.id, label: t.label }))] });
+    const kind = select({ id: 'rec-cp-kind', value: '', options: [{ value: '', label: 'Not given' }, { value: 'company', label: 'A company' }, { value: 'individual', label: 'A person or business name' }] });
+    const cur = select({ id: 'rec-currency', value: 'NGN', options: CURRENCIES.map((c) => ({ value: c, label: c })) });
+    return `<details class="mt-2 mb-4 hairline-t pt-3">
+        <summary class="cursor-pointer min-h-[40px] flex items-center text-[15px] font-medium ink-2">Tax and currency <span class="ml-2 text-[13px] ink-3 font-normal">optional</span></summary>
+        <div class="pt-3">
+            ${field('VAT', vat)}
+            ${field('VAT in the amount (₦)', input({ id: 'rec-vat', type: 'number', placeholder: 'Worked out if left empty', attrs: 'min="0" step="0.01"' }))}
+            ${field(out ? 'Tax we withheld' : 'Tax the payer withheld', wht)}
+            ${field('Amount withheld (₦)', input({ id: 'rec-wht', type: 'number', placeholder: '0.00', attrs: 'min="0" step="0.01"' }))}
+            ${field(out ? 'Paid to' : 'Received from', input({ id: 'rec-counterparty', placeholder: 'Name' }))}
+            ${field('Their TIN', input({ id: 'rec-cp-tin' }))}
+            ${field('They are', kind)}
+            ${field('Currency', cur, 'Pick another currency if the money moved in dollars, pounds or euros. The amount above stays in naira.')}
+            ${field('Amount in that currency', input({ id: 'rec-foreign', type: 'number', attrs: 'min="0" step="0.01"' }))}
+            ${field('Rate used (naira per unit)', input({ id: 'rec-fx-rate', type: 'number', attrs: 'min="0" step="0.0001"' }))}
+            ${field('Where the rate came from', input({ id: 'rec-fx-source', placeholder: 'Your bank, for example' }))}
+        </div>
+    </details>`;
+}
+
+function readExtras(type, amount) {
+    const value = (id) => $('#' + id)?.value?.trim() ?? '';
+    if (!$('#rec-vat-treatment')) return {};
+    const extras = {};
+    const treatment = value('rec-vat-treatment');
+    const whtType = value('rec-wht-type');
+    const counterparty = value('rec-counterparty');
+    if (treatment !== 'none' || whtType || value('rec-wht') || counterparty) {
+        let vatMinor = Math.abs(toMinor(value('rec-vat')) || 0);
+        if (!vatMinor && treatment === 'standard') vatMinor = vatOn(Math.abs(toMinor(amount) || 0), { dateKey: value('rec-date') || dayKey(), inclusive: true }).vatMinor;
+        extras.tax = {
+            vatTreatment: treatment, vatMinor,
+            whtType, whtMinor: Math.abs(toMinor(value('rec-wht')) || 0),
+            counterparty, counterpartyTin: value('rec-cp-tin'), counterpartyKind: value('rec-cp-kind')
+        };
+    }
+    const currency = value('rec-currency');
+    if (currency && currency !== 'NGN') {
+        Object.assign(extras, { currency, foreignAmount: value('rec-foreign'), fxRate: value('rec-fx-rate'), fxRateSource: value('rec-fx-source') });
+    }
+    return extras;
 }
 
 /** Read the form into the shape `createTransaction` expects. */
@@ -307,14 +366,16 @@ export function readForm(type = currentType) {
     if (type === 'debit') {
         return {
             type, amount: value('rec-amount'), category: value('rec-category'),
-            reason: value('rec-reason'), reference: value('rec-reference'), effectiveDate
+            reason: value('rec-reason'), reference: value('rec-reference'), effectiveDate,
+            ...readExtras(type, value('rec-amount'))
         };
     }
     const source = value('rec-source');
     return {
         type: 'income', amount: value('rec-amount'), source,
         category: source === 'interest' ? 'Interest' : 'Donation',
-        reason: value('rec-reason') || source, effectiveDate
+        reason: value('rec-reason') || source, effectiveDate,
+        ...readExtras(type, value('rec-amount'))
     };
 }
 
@@ -327,7 +388,7 @@ export function clearForm(type = currentType) {
     store.set(CATEGORY_KEY, JSON.stringify(lastCategory));
     keptDate = $('#rec-date')?.value || keptDate;
     draftAmount = '';
-    for (const id of ['rec-amount', 'rec-reason', 'rec-reference', 'rec-member', 'rec-member-search']) {
+    for (const id of ['rec-amount', 'rec-reason', 'rec-reference', 'rec-member', 'rec-member-search', 'rec-vat', 'rec-wht', 'rec-counterparty', 'rec-cp-tin', 'rec-foreign', 'rec-fx-rate']) {
         const node = $('#' + id);
         if (node) node.value = '';
     }

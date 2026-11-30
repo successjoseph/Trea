@@ -228,7 +228,7 @@ test('sealed secrets round-trip and are bound to their link', () => {
     assert.throws(() => open(sealed, newConnectionId()));
 });
 
-test('entries from sealed months book to today with the real date noted', () => {
+test('entries from closed months keep their real date and count in the current month', () => {
     const provider = { id: 'paystack', name: 'Paystack' };
     const move = { key: 'k', direction: 'out', amountMinor: 500, currency: 'NGN', occurredAtMs: Date.UTC(2026, 9, 31, 23, 30), reference: 'r', description: 'Fee', category: 'Fees', needsReview: false };
     // 23:30 UTC on 31 Oct is 00:30 on 1 Nov in Lagos.
@@ -239,8 +239,11 @@ test('entries from sealed months book to today with the real date noted', () => 
     assert.equal(open1.type, 'debit');
 
     const late = toTransaction({ ...move, occurredAtMs: Date.UTC(2026, 9, 15) }, { provider, connectionId: 'c', nowMs: NOW, sealedMonths: new Set(['2026-10']) });
-    assert.equal(late.effectiveDate, '2026-11-27');
+    assert.equal(late.effectiveDate, '2026-10-15');
+    assert.equal(late.monthKey, '2026-11');
+    assert.equal(late.lateFrom, '2026-10');
     assert.match(late.note, /2026-10-15/);
+    assert.equal(open1.lateFrom, null);
 });
 
 test('browser can only send known key names', () => {

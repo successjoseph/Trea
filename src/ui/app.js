@@ -45,6 +45,11 @@ import * as accessView from './views/people.js';
 import * as reportsView from './views/reports.js';
 import * as settingsView from './views/settings.js';
 import * as connectionsView from './views/connections.js';
+import * as booksView from './views/books.js';
+import * as taxView from './views/tax.js';
+import * as payrollView from './views/payroll.js';
+import * as invoicesView from './views/invoices.js';
+import { registerBooksActions } from './booksActions.js';
 import { createConnection, saveConnectionKeys, removeConnection, generateSecret } from '../features/connections.js';
 import { createApiKey, revokeApiKey } from '../features/apiKeys.js';
 import { API_SCOPES } from '../../shared/apiScopes.js';
@@ -57,6 +62,10 @@ const VIEWS = [
     { id: 'members', label: 'Members', key: 'm', module: membersView },
     { id: 'planning', label: 'Planning', key: 'p', module: planningView },
     { id: 'reports', label: 'Reports', key: 'r', module: reportsView },
+    { id: 'invoices', label: 'Invoices', key: 'i', module: invoicesView },
+    { id: 'books', label: 'Books', key: 'b', module: booksView },
+    { id: 'payroll', label: 'Payroll', key: 'y', module: payrollView, perm: 'payroll.manage' },
+    { id: 'tax', label: 'Tax', key: 't', module: taxView },
     { id: 'governance', label: 'Governance', key: 'g', module: governanceView },
     { id: 'access', label: 'Access', key: 'a', module: accessView }
 ];
@@ -65,6 +74,7 @@ const VIEWS = [
 const NAV_GROUPS = [
     [null, ['overview']],
     ['Money', ['record', 'ledger', 'planning', 'reports']],
+    ['Books', ['invoices', 'books', 'payroll', 'tax']],
     ['People', ['members', 'access']],
     ['Oversight', ['governance']]
 ];
@@ -246,6 +256,7 @@ function renderSidebar() {
                     aria-label="${label} theme" data-tip="${label}">${icon(id === 'system' ? 'system' : id === 'light' ? 'sun' : 'moon')}</button>`).join('')}
             </div>
             </div>
+            <p class="foot-label text-[12px] ink-3 px-3 pt-2"><a href="/terms.html" target="_blank" rel="noopener" class="hover:underline">Terms</a> · <a href="/privacy.html" target="_blank" rel="noopener" class="hover:underline">Privacy</a></p>
         </div>`;
 }
 
@@ -529,6 +540,7 @@ async function run(fn) {
 /* -------------------------------------------------------------- Actions */
 
 function registerActions() {
+    registerBooksActions({ openPanel, closePanel, run, renderCurrentView });
     onAction('nav', ({ target }) => navigate(target));
     onAction('signout', () => run(async () => {
         if (state.session?.demo) return location.reload();
@@ -1467,7 +1479,7 @@ export function bootUi() {
         EVENTS.TX_CHANGED, EVENTS.MEMBERS_CHANGED, EVENTS.SNAPSHOTS_CHANGED,
         EVENTS.ROLES_CHANGED, EVENTS.BUDGETS_CHANGED, EVENTS.GOALS_CHANGED,
         EVENTS.RECURRING_CHANGED, EVENTS.RECONCILE_CHANGED, EVENTS.SETTINGS_CHANGED,
-        EVENTS.CONNECTIONS_CHANGED, EVENTS.API_KEYS_CHANGED
+        EVENTS.CONNECTIONS_CHANGED, EVENTS.API_KEYS_CHANGED, EVENTS.BOOKS_CHANGED
     ]) {
         on(event, rerender);
     }

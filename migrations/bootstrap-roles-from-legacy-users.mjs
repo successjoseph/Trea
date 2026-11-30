@@ -43,7 +43,7 @@ try {
 initializeApp({ credential: cert(key) });
 const db = getFirestore();
 
-const ROLE_MAP = { owner: 'owner', admin: 'admin', trustee: 'trustee', viewer: 'viewer' };
+const ROLE_MAP = { owner: 'owner', admin: 'admin', accountant: 'accountant', trustee: 'trustee', viewer: 'viewer' };
 
 async function main() {
     console.log(APPLY

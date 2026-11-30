@@ -17,6 +17,7 @@ import { state } from '../core/state.js';
 import { emit, EVENTS } from '../core/bus.js';
 import { monthKey, now, dayKey } from '../core/time.js';
 import { STATUS } from '../data/ledger.js';
+import { invoiceTotals } from '../calc/invoices.js';
 
 const STORAGE_KEY = 'trea:demo:v2';
 
@@ -31,6 +32,9 @@ const EVENT_FOR = {
     reconciliations: EVENTS.RECONCILE_CHANGED,
     auditLogs: EVENTS.AUDIT_CHANGED
 };
+// The books, kept in the same sandbox. Same list as BOOK_COLLECTIONS in fb.js.
+const BOOK_KEYS = ['periods', 'journals', 'accounts', 'fxRates', 'employees', 'payrollRuns', 'assets', 'loans', 'invoices'];
+for (const key of BOOK_KEYS) EVENT_FOR[key] = EVENTS.BOOKS_CHANGED;
 
 let seq = 0;
 const nextId = () => `demo-${Date.now().toString(36)}-${(seq++).toString(36)}`;
@@ -45,11 +49,20 @@ function persist() {
             goals: state.goals,
             recurring: state.recurring,
             reconciliations: state.reconciliations,
-            auditLogs: state.auditLogs.slice(0, 200)
+            auditLogs: state.auditLogs.slice(0, 200),
+            taxProfile: state.taxProfile,
+            ...Object.fromEntries(BOOK_KEYS.map((k) => [k, state[k] ?? []]))
         }));
     } catch {
         // Private browsing or a full quota - the demo simply becomes ephemeral.
     }
+}
+
+/** Demo copy of a single settings-like document, such as the tax profile. */
+export function demoSetObject(key, value) {
+    state[key] = { ...(state[key] ?? {}), ...stripServerFields(value) };
+    emit(EVENTS.BOOKS_CHANGED, key);
+    persist();
 }
 
 export function demoWrite(collectionName, payload) {
@@ -98,6 +111,8 @@ export function loadDemoData() {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
         if (saved?.transactions?.length) {
             Object.assign(state, saved);
+            // A sandbox saved before the books existed gets their sample data.
+            if (!saved.accounts && !saved.employees) { seedBooks(); persist(); }
             return;
         }
     } catch { /* fall through to a fresh seed */ }
@@ -188,7 +203,65 @@ function seedDemo() {
         { id: 'r1', label: 'Office internet', type: 'debit', amountMinor: -180000, category: 'Utilities', dayOfMonth: 5, active: true, lastRunMonthKey: null }
     ];
     state.reconciliations = [];
+    seedBooks();
     persist();
+}
+
+/**
+ * Sample books: a tax profile, two people on payroll, a laptop, a small loan,
+ * one paid and one open invoice, and a dollar rate. Enough for every new
+ * screen to show something on first open.
+ */
+function seedBooks() {
+    const today = new Date();
+    const mk = (back) => monthKey(new Date(today.getFullYear(), today.getMonth() - back, 1));
+    const day = (back, d) => `${mk(back)}-${String(d).padStart(2, '0')}`;
+    const stamp = { createdAtMs: now(), createdBy: 'demo@trea.app', updatedAtMs: now(), updatedBy: 'demo@trea.app' };
+
+    state.taxProfile = {
+        entityType: 'association', tin: '00000000-0001', vatNumber: '', vatRegistered: true,
+        professionalServices: false, yearEndMonth: '12', address: '12 Sample Street, Ikeja, Lagos',
+        bankDetails: 'Sample Bank, account 0000000000', invoicePrefix: 'INV-'
+    };
+    state.periods = [];
+    state.journals = [];
+    state.accounts = [];
+    state.payrollRuns = [];
+    state.fxRates = [
+        { id: nextId(), currency: 'USD', date: day(0, 1), rate: 1550, source: 'Sample rate', voidedAtMs: null, ...stamp }
+    ];
+    state.employees = [
+        { id: nextId(), name: 'Grace Eze', role: 'Administrator', email: null, tin: '00000000-0101', pensionPin: 'PEN000000000001',
+            basicMinor: 15000000, housingMinor: 5000000, transportMinor: 3000000, otherMinor: 0, nhisMinor: 0, rentAnnualMinor: 120000000,
+            nhf: false, startDate: day(6, 1), status: 'active', ...stamp },
+        { id: nextId(), name: 'Musa Danjuma', role: 'Driver', email: null, tin: null, pensionPin: null,
+            basicMinor: 6000000, housingMinor: 2000000, transportMinor: 1000000, otherMinor: 0, nhisMinor: 0, rentAnnualMinor: 0,
+            nhf: false, startDate: day(3, 1), status: 'active', ...stamp }
+    ];
+    state.assets = [
+        { id: nextId(), name: 'Office laptop', costMinor: 85000000, residualMinor: 5000000, acquiredOn: day(5, 10),
+            usefulLifeMonths: 36, method: 'straight', ratePct: 25, disposedOn: null, location: 'Office', archived: false,
+            postingFrom: mk(5), ...stamp }
+    ];
+    state.loans = [
+        { id: nextId(), name: 'Cooperative loan', counterparty: 'Sample Cooperative', direction: 'received',
+            principalMinor: 200000000, annualRatePct: 18, startDate: day(4, 1), termMonths: 12, method: 'amortising',
+            status: 'open', paidRows: [], ...stamp }
+    ];
+    const invoice = (number, customer, back, lines, status) => {
+        const inv = {
+            customer, customerEmail: null, customerTin: null, customerAddress: null,
+            issueDate: day(back, 5), dueDate: day(back, 28), lines, discountMinor: 0, whtRatePct: 0,
+            vatRegistered: true, notes: ''
+        };
+        const totals = invoiceTotals(inv);
+        delete totals.lines;
+        return { id: nextId(), ...inv, totals, number, status, monthKey: mk(back), lateFrom: null, issuedAtMs: now(), payments: [], ...stamp };
+    };
+    state.invoices = [
+        invoice('INV-0001', 'Sample Events Ltd', 2, [{ description: 'Hall hire, one day', qty: 1, unitPriceMinor: 25000000, discountPct: 0, vatTreatment: 'standard' }], 'issued'),
+        invoice('INV-0002', 'Sample School', 0, [{ description: 'Training session', qty: 2, unitPriceMinor: 7500000, discountPct: 0, vatTreatment: 'standard' }], 'draft')
+    ];
 }
 
 function makeTx({ type, userId, amountMinor, category, reason, source = null, date }) {

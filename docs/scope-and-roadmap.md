@@ -28,10 +28,17 @@ Trea stores personal financial data, so the NDPA applies to Trea itself. That me
 - Roles and permissions per organisation; sign-in with email, Google and Apple (Apple needs switching on in Firebase).
 - Payment connections for 15 providers, and statement import for four more.
 - Read-only API and MCP server with scoped keys (11 endpoints; see `API Guide.md`).
+- **Books** (built 2026-11-30): double-entry journal worked out from every entry, chart of accounts, manual journals, trial balance, months that close, reopen with a reason and lock after filing, bank statement import from Excel or CSV with column mapping, other currencies with dated rates and revaluation, asset register with depreciation, loan schedules. See `ledger-migration.md`.
+- **Tax** (built 2026-11-30): VAT, withholding tax, PAYE, company income tax and the development levy, filing pack per month as Excel. Rules are stored as data with dates and sources. **None is verified yet** against the official text.
+- **Reports**: profit and loss, balance sheet and cash flow, printable as PDF and exported to Excel.
+- **Seeing ahead**: cash-flow forecast, days of cash on hand, what-if changes.
+- **Payroll** with payslips, and **invoices** with discounts, VAT and withholding. Trea calculates; it does not pay or collect.
+- New **Accountant** role: keeps the books, runs payroll and tax, and can reopen or lock a month.
+- Privacy notice and terms of use, with owner details still to fill in.
 
 ## Build order
 
-A tax engine on a weak ledger gives confident wrong answers, so the ledger comes first.
+A tax engine on a weak ledger gives confident wrong answers, so the ledger comes first. Items 1 to 4 and the other money calculations are now built (see above). What follows is the standard they were built to.
 
 ### 1. Ledger
 
@@ -41,6 +48,11 @@ A tax engine on a weak ledger gives confident wrong answers, so the ledger comes
 - Bank statement import (CSV and Excel from Nigerian banks) and matching against entries.
 - Keep what exists: month sealing, correction window, audit trail.
 - Migration path from today's transaction model.
+- **Periods.** The same rule for every source (manual records, imports, connections):
+  - Every entry has two dates: the date it happened, which never changes, and the month it counts in.
+  - When a month is closed, nothing new goes into it. A late entry counts in the current month and keeps its real date.
+  - The owner or an accountant can unlock a closed month, with a reason. The unlock is logged with name and time.
+  - Once taxes or reports for a month are filed, the month is locked for good. Later fixes go in the current month.
 
 ### 2. Tax engine
 
@@ -77,11 +89,11 @@ Built on the ledger as each is needed.
 
 ### Alongside: connections
 
-- Webhooks built for 15 providers (Paystack, Flutterwave and Monnify ready; 12 more to check on first payments). Remita, Cowrywise, Kuda and BudPay use statement import. Account aggregation once CBN open banking is live. See `adr-webhooks-and-product-hub.md`.
+- Webhooks built for 15 providers (Paystack, Flutterwave and Monnify ready; 12 more to check on first payments). Remita, Cowrywise, Kuda and BudPay use statement import. See `adr-webhooks-and-product-hub.md`.
+- **Open banking: not buildable yet.** Reading bank accounts directly needs the CBN open banking system to be live and Trea to be registered on it. Until then, bank statement import covers it.
 - Read-only API for VenThrive and M8ion, returning calculated figures. Built. Write access from outside is undecided (see `Unfinished Business.md`).
 
 ## Open questions
 
-- Which Nigerian banks' statement formats to support first.
-- Whether payroll belongs in phase 2 (PAYE needs it) or later.
-- Who verifies the tax rules: an accountant review before each rule set goes live?
+- Who verifies the tax rules: an accountant review before each rule set goes live? Until then every screen says the rates are unverified.
+- Statement import reads any layout by guessing columns and letting the person correct them. Saved layouts per bank could come later.

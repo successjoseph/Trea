@@ -350,6 +350,10 @@ export function integrityReport(d = state) {
         if (snap.auto === false) continue;
         const mk = snap.monthKey ?? snap.id;
         const recomputed = groupByMonth(d.transactions).find((m) => m.monthKey === mk);
+        const period = (d.periods ?? []).find((p) => (p.monthKey ?? p.id) === mk);
+        // Reopened with a reason and closed again: the change is on record.
+        if (period?.reopened) continue;
+        if (recomputed && Number.isFinite(period?.amendedNetMinor) && period.amendedNetMinor === recomputed.netMinor) continue;
         if (recomputed && Number.isFinite(snap.netMinor) && snap.netMinor !== recomputed.netMinor) {
             findings.push({
                 level: 'warn', id: mk,

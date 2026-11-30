@@ -19,6 +19,7 @@ import { now, monthKey, dayKey } from '../core/time.js';
 import { toMinor, fmt } from '../core/money.js';
 import { STATUS, isCorrectable, effectiveStatus } from './ledger.js';
 import { ensureRolloverSnapshots } from '../features/snapshots.js';
+import { postingFor } from '../features/periods.js';
 import { logAudit, AUDIT_CATEGORY } from './audit.js';
 import { demoWrite, demoUpdate, demoDelete } from '../features/demo.js';
 
@@ -79,11 +80,16 @@ export async function createTransaction(input) {
 
     validate({ type, amountMinor, userId, reason: input.reason, effectiveDate });
 
-    const txMonth = monthKey(Date.parse(effectiveDate + 'T12:00:00'));
-
-    // Step 3 - the rollover. This runs *before* the write, so if this entry is
-    // the first of a new month, last month is sealed at its true closing figure.
-    const sealed = await ensureRolloverSnapshots(txMonth);
+    // Step 3 - the period rule and the rollover. The entry keeps its real date;
+    // the month it counts in is the real month unless that month is closed, in
+    // which case it counts in the first open month and is marked late. The
+    // rollover runs *before* the write, so if this entry is the first of a new
+    // month, last month is sealed at its true closing figure.
+    const first = postingFor(effectiveDate);
+    const sealed = await ensureRolloverSnapshots(first.monthKey);
+    const { monthKey: txMonth, lateFrom } = postingFor(effectiveDate, sealed);
+    const tax = normaliseTax(input.tax, type);
+    const fx = normaliseFx(input);
 
     const threshold = approvalThresholdMinor();
     const approvalRequired = threshold > 0 && Math.abs(amountMinor) >= threshold && amountMinor < 0;
@@ -103,6 +109,10 @@ export async function createTransaction(input) {
         reference: (input.reference || '').slice(0, 300),
         effectiveDate,
         monthKey: txMonth,
+        lateFrom,
+        accountCode: input.accountCode || null,
+        ...(tax ? { tax } : {}),
+        ...fx,
 
         status: STATUS.PENDING,
         releaseAtMs: now() + correctionWindowMs(),
@@ -128,6 +138,47 @@ export async function createTransaction(input) {
     );
 
     return { id, ...payload, sealedMonths: sealed };
+}
+
+/**
+ * Optional tax detail on an entry, all in minor units and included in the
+ * amount: `vatMinor` is VAT inside what was paid or received; `whtMinor` is
+ * tax withheld (by us on money out, by the payer on money in).
+ */
+function normaliseTax(tax, type) {
+    if (!tax) return null;
+    const vatMinor = Math.abs(Math.round(Number(tax.vatMinor) || 0));
+    const whtMinor = Math.abs(Math.round(Number(tax.whtMinor) || 0));
+    const treatment = ['standard', 'zero', 'exempt', 'none'].includes(tax.vatTreatment) ? tax.vatTreatment : 'none';
+    if (!vatMinor && !whtMinor && treatment === 'none') return null;
+    if (treatment !== 'standard' && vatMinor) throw new ValidationError('VAT only applies to a standard-rated item.');
+    return {
+        vatTreatment: treatment,
+        vatMinor,
+        whtMinor,
+        whtType: String(tax.whtType ?? '').slice(0, 40) || null,
+        counterparty: String(tax.counterparty ?? '').trim().slice(0, 120) || null,
+        counterpartyTin: String(tax.counterpartyTin ?? '').trim().slice(0, 20) || null,
+        counterpartyKind: ['company', 'individual'].includes(tax.counterpartyKind) ? tax.counterpartyKind : null,
+        direction: type === 'debit' ? 'out' : 'in'
+    };
+}
+
+/** Another currency: the foreign amount and the dated rate used, kept beside the naira amount. */
+function normaliseFx(input) {
+    const currency = String(input.currency ?? 'NGN').toUpperCase().slice(0, 3);
+    if (!currency || currency === 'NGN') return {};
+    const rate = Number(input.fxRate);
+    const foreign = Number(input.foreignAmount);
+    if (!Number.isFinite(rate) || rate <= 0) throw new ValidationError(`Enter the ${currency} rate used, in naira per ${currency}.`);
+    if (!Number.isFinite(foreign) || foreign <= 0) throw new ValidationError(`Enter the amount in ${currency}.`);
+    return {
+        currency,
+        foreignAmountMinor: Math.round(foreign * 100),
+        fxRate: rate,
+        fxRateDate: input.fxRateDate || input.effectiveDate || dayKey(),
+        fxRateSource: String(input.fxRateSource ?? '').slice(0, 80) || null
+    };
 }
 
 function defaultCategoryFor(type) {
@@ -280,8 +331,8 @@ export async function reverseTransaction(id, reason) {
     if (!reason) throw new ValidationError('A reversal needs a reason.');
 
     const original = Number(tx.amountMinor ?? Math.round((tx.amount ?? 0) * 100));
-    const txMonth = monthKey();
-    await ensureRolloverSnapshots(txMonth);
+    await ensureRolloverSnapshots(monthKey());
+    const txMonth = postingFor(dayKey()).monthKey;
 
     const payload = {
         type: 'adjustment',

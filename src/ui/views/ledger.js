@@ -153,6 +153,8 @@ function details(tx) {
         memberName(tx.userId),
         tx.reference ? 'ref ' + tx.reference : '',
         fmtDate(effectiveMs(tx)),
+        tx.lateFrom ? `counts in ${monthLabel(tx.monthKey)}` : '',
+        tx.currency ? tx.currency : '',
         tx.editCount ? `corrected ${tx.editCount}×` : '',
         tx.reversalOfId ? 'reversal' : '',
         tx.reversedById ? 'reversed' : ''
@@ -357,6 +359,11 @@ export function renderEntryDialog(id) {
             ${fact('Source', tx.source ? escapeHtml(tx.source) : '')}
             ${fact('Reference', tx.reference ? escapeHtml(tx.reference) : '')}
             ${fact('Applies to', escapeHtml(fmtDate(effectiveMs(tx))))}
+            ${fact('Counts in', tx.lateFrom ? escapeHtml(`${monthLabel(tx.monthKey)}. It happened in ${monthLabel(tx.lateFrom)}, which was already closed.`) : '')}
+            ${fact('VAT', tx.tax?.vatMinor ? escapeHtml(fmt(tx.tax.vatMinor)) : tx.tax?.vatTreatment && tx.tax.vatTreatment !== 'none' ? escapeHtml(tx.tax.vatTreatment === 'zero' ? 'Zero-rated' : 'Exempt') : '')}
+            ${fact('Tax withheld', tx.tax?.whtMinor ? escapeHtml(fmt(tx.tax.whtMinor)) : '')}
+            ${fact(tx.amountMinor < 0 ? 'Paid to' : 'Received from', tx.tax?.counterparty ? escapeHtml([tx.tax.counterparty, tx.tax.counterpartyTin ? `TIN ${tx.tax.counterpartyTin}` : ''].filter(Boolean).join(' · ')) : '')}
+            ${fact('Currency', tx.currency ? escapeHtml(`${(tx.foreignAmountMinor / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 })} ${tx.currency} at ₦${tx.fxRate}${tx.fxRateSource ? `, ${tx.fxRateSource}` : ''}`) : '')}
             ${fact('Recorded', tx.createdAtMs ? escapeHtml(fmtDateTime(tx.createdAtMs)) : '')}
             ${fact('Recorded by', tx.createdBy ? escapeHtml(tx.createdBy) : '')}
             ${fact('Corrections', corrections)}

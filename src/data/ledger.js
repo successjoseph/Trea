@@ -18,7 +18,7 @@
  * `pending.js` is an optimisation for query-ability, not a correctness
  * requirement.
  */
-import { now, txMillis, monthKey } from '../core/time.js';
+import { now, txMillis, monthKey, monthStartMs } from '../core/time.js';
 import { readAmountMinor } from '../core/money.js';
 
 export const STATUS = {
@@ -73,6 +73,17 @@ export function effectiveMonthKey(tx) {
     return tx?.monthKey || monthKey(effectiveMs(tx));
 }
 
+/**
+ * The instant an entry counts from. Normally its real date; for a late entry
+ * (real month closed, counted in a later month) the first moment of the month
+ * it counts in, so a closed month's closing balance never moves.
+ */
+export function postingMs(tx) {
+    const real = effectiveMs(tx);
+    if (tx?.monthKey && tx.monthKey !== monthKey(real)) return monthStartMs(tx.monthKey);
+    return real;
+}
+
 /** Aggregate totals over a transaction list. One pass, no intermediate arrays. */
 export function computeTotals(transactions, atMs = now()) {
     const totals = {
@@ -117,7 +128,7 @@ export function balanceAsOf(transactions, cutoffMs, atMs = now()) {
     let sum = 0;
     for (const tx of transactions) {
         if (!isCounted(tx, atMs)) continue;
-        if (effectiveMs(tx) >= cutoffMs) continue;
+        if (postingMs(tx) >= cutoffMs) continue;
         sum += readAmountMinor(tx);
     }
     return sum;

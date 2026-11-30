@@ -19,12 +19,12 @@ import {
     formatPasscode, passcodeExpiresAtMs
 } from './passcodes.js';
 
-const RANK = { owner: 4, admin: 3, trustee: 2, viewer: 1 };
+const RANK = { owner: 5, admin: 4, accountant: 3, trustee: 2, viewer: 1 };
 const ORG_TYPES = ['personal', 'company'];
 
 /** Roles a person may hand out: strictly below their own. Owners are never issued. */
 export function issuableRoles(issuerRole) {
-    return [ROLES.ADMIN, ROLES.TRUSTEE, ROLES.VIEWER]
+    return [ROLES.ADMIN, ROLES.ACCOUNTANT, ROLES.TRUSTEE, ROLES.VIEWER]
         .filter((r) => (RANK[r] ?? 0) < (RANK[issuerRole] ?? 0));
 }
 
