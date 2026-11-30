@@ -111,6 +111,36 @@
         .hairline-r { border-right: 1px solid var(--hairline); }
         .ink-2 { color: var(--ink-2); }
         .ink-3 { color: var(--ink-3); }
+        /* Sign-in: the chart picture, darkened only where the form sits. Always dark. */
+        .auth-scene {
+            color-scheme: dark;
+            --base: #0e0e0e; --raised: #171717; --overlay: #1c1c1c;
+            --hairline: rgb(255 255 255 / .1); --edge: #6b6b6b;
+            --ink: #f2f2f2; --ink-2: #c4c4c4; --ink-3: #a8a8a8;
+            --action: #3b82f6; --action-ink: #60a5fa; --action-fill: #2563eb;
+            color: var(--ink);
+            background:
+                radial-gradient(38rem 30rem at 50% 52%, rgb(7 9 15 / .82), rgb(7 9 15 / .5) 55%, rgb(7 9 15 / 0) 100%),
+                linear-gradient(180deg, rgb(7 9 15 / .6) 0%, rgb(7 9 15 / 0) 28%, rgb(7 9 15 / 0) 72%, rgb(7 9 15 / .75) 100%),
+                url('/image.png') center / cover no-repeat,
+                #0b0f1a;
+        }
+        .auth-scene .surface-overlay {
+            background: rgb(20 20 22 / .78);
+            border-color: rgb(255 255 255 / .1);
+            box-shadow: 0 24px 60px rgb(0 0 0 / .45);
+            -webkit-backdrop-filter: blur(14px) saturate(1.2);
+            backdrop-filter: blur(14px) saturate(1.2);
+        }
+        .alert-dock { position: fixed; right: var(--s5); bottom: var(--s5); z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: var(--s3); }
+        .alert-btn { position: relative; width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center;
+            background: var(--overlay); color: var(--ink); border: 1px solid var(--edge); box-shadow: 0 8px 24px rgb(0 0 0 / .25);
+            transition: transform 120ms var(--ease); }
+        .alert-btn:hover { transform: translateY(-1px); }
+        .alert-count { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+            font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; color: #fff; }
+        .alert-panel { width: min(380px, calc(100vw - 32px)); max-height: min(70vh, 520px); overflow-y: auto; border-radius: 14px; padding-bottom: var(--s2); }
+        @media (max-width: 767px) { .alert-dock { right: var(--s4); bottom: var(--s4); } }
         .control {
             width: 100%; min-height: 40px; padding: 8px 12px; border-radius: var(--r-sm);
             background: var(--raised); color: var(--ink); border: 1px solid var(--edge);

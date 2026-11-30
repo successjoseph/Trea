@@ -8,7 +8,7 @@ import { state } from '../../core/state.js';
 import { escapeHtml } from '../../core/dom.js';
 import { can } from '../../core/rbac.js';
 import { PROVIDERS, STATUS_LABEL, providerById } from '../../../shared/providers.js';
-import { card, sectionHeader, pageTitle, button, badge, emptyState, relativeTime } from '../components.js';
+import { card, sectionHeader, pageTitle, button, badge, statusDot, emptyState, relativeTime } from '../components.js';
 import { API_SCOPES } from '../../../shared/apiScopes.js';
 import { publicOrigin } from '../../features/apiKeys.js';
 
@@ -43,66 +43,72 @@ function connectionCard(c) {
         ? `<p class="mt-3 text-sm text-rose-700 dark:text-rose-300">${escapeHtml(c.lastError)} ${relativeTime(c.lastErrorAtMs)}</p>`
         : '';
 
-    return card(`
-        <div class="flex flex-wrap items-start justify-between gap-3">
-            <div>
-                <h4 class="font-bold">${escapeHtml(c.label || provider.name)}</h4>
-                <p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(provider.name)} · ${escapeHtml(provider.kind)}</p>
-            </div>
-            <div class="flex gap-2 items-center">${badge(label, tone)}${provider.status === 'beta' ? badge('Check first payments', 'neutral') : ''}</div>
-        </div>
+    const details = [
+        provider.name,
+        `${Number(c.eventCount ?? 0)} events`,
+        `${Number(c.recordedCount ?? 0)} recorded`,
+        c.lastEventAtMs ? 'last ' + relativeTime(c.lastEventAtMs) : 'no events yet'
+    ].join(' · ');
+    return `<div class="hairline-t ${open ? 'bg-slate-500/[0.06] rounded-[10px]' : ''}">
+        <button type="button" data-action="conn:toggle" data-id="${escapeHtml(c.id)}" aria-expanded="${String(open)}"
+            class="w-full min-h-[64px] py-3 px-2 flex items-center gap-4 text-left rounded-[10px] hover:bg-slate-500/[0.06] focus-visible:outline-offset-[-2px]">
+            <span class="min-w-0 flex-1">
+                <span class="block text-[15px] font-semibold truncate">${escapeHtml(c.label || provider.name)}</span>
+                <span class="block text-[13px] ink-3 truncate tabular-nums">${escapeHtml(details)}</span>
+            </span>
+            ${statusDot(label, tone)}
+            <span class="hidden sm:inline text-[13px] ink-3 w-12 text-right">${open ? 'Close' : 'Open'}</span>
+        </button>
+        ${open ? `<div class="px-2 pb-5">${connectionBody(c, provider, error)}</div>` : (error ? `<div class="px-2 pb-3 -mt-1">${error}</div>` : '')}
+    </div>`;
+}
 
-        <div class="mt-4">
+function connectionBody(c, provider, error) {
+    return `
+        ${provider.status === 'beta' ? `<p class="text-[13px] ink-3 mb-3">Check the first few payments against ${escapeHtml(provider.name)}.</p>` : ''}
+        <div>
             <span class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Link (click to copy)</span>
             ${linkChip(c.hookUrl ?? '')}
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Paste it into ${escapeHtml(provider.name)} only. Keep it private.</p>
         </div>
 
-        <div class="mt-4 grid grid-cols-3 gap-3 text-sm">
-            <div><p class="text-xs text-slate-500 dark:text-slate-400">Events</p><p class="font-semibold tabular-nums">${Number(c.eventCount ?? 0)}</p></div>
-            <div><p class="text-xs text-slate-500 dark:text-slate-400">Recorded</p><p class="font-semibold tabular-nums">${Number(c.recordedCount ?? 0)}</p></div>
-            <div><p class="text-xs text-slate-500 dark:text-slate-400">Last event</p><p class="font-semibold">${c.lastEventAtMs ? relativeTime(c.lastEventAtMs) : 'None yet'}</p></div>
-        </div>
         ${error}
 
-        ${open ? `<div class="mt-4 border-t border-slate-200 dark:border-slate-700 pt-4">
-            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-2">How to attach</p>
+        <div class="mt-4">
+            <p class="text-xs font-medium uppercase tracking-[0.04em] ink-3 mb-2">How to attach</p>
             ${steps(provider, c.hookUrl)}
             ${provider.notes ? `<p class="text-xs text-slate-500 dark:text-slate-400 mt-3">${escapeHtml(provider.notes)}</p>` : ''}
-            <a href="${escapeHtml(provider.docs)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-3 text-xs text-blue-600 dark:text-blue-400 hover:underline">${escapeHtml(provider.name)} docs</a>
-        </div>` : ''}
+            <a href="${escapeHtml(provider.docs)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-3 text-xs text-[color:var(--action-ink)] hover:underline">${escapeHtml(provider.name)} docs</a>
+        </div>
 
         <div class="mt-4 flex flex-wrap gap-2">
-            ${button(c.status === 'needs_keys' ? 'Add keys' : 'Replace keys', { action: 'conn:keys', data: { id: c.id }, tone: c.status === 'needs_keys' ? 'primary' : 'ghost' })}
-            ${button(open ? 'Hide steps' : 'Show steps', { action: 'conn:toggle', data: { id: c.id }, tone: 'ghost' })}
-            ${button('Remove', { action: 'conn:remove', data: { id: c.id }, tone: 'ghost' })}
-        </div>`);
+            ${button(c.status === 'needs_keys' ? 'Add keys' : 'Replace keys', { action: 'conn:keys', data: { id: c.id }, tone: c.status === 'needs_keys' ? 'primary' : 'ghost', size: 'sm' })}
+            ${button('Remove', { action: 'conn:remove', data: { id: c.id }, tone: 'ghost', size: 'sm' })}
+        </div>`;
 }
 
 function providerTile(p) {
     const isImport = p.status === 'import';
-    return `<div class="rounded-[10px] border border-[color:var(--hairline)] p-4 flex flex-col">
-        <div class="flex items-start justify-between gap-2">
-            <div>
-                <h4 class="font-semibold text-sm">${escapeHtml(p.name)}</h4>
-                <p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(p.kind)}</p>
+    const action = isImport
+        ? button('Import', { action: 'nav', data: { target: 'reports' }, tone: 'ghost', size: 'sm' })
+        : button('Connect', { action: 'conn:create', data: { provider: p.id }, size: 'sm' });
+    return `<li class="hairline-t py-3">
+        <div class="flex items-center gap-4 min-h-[48px]">
+            <div class="min-w-0 flex-1">
+                <p class="text-[15px] font-semibold truncate">${escapeHtml(p.name)}</p>
+                <p class="text-[13px] ink-3 truncate" title="${escapeHtml(p.records)}">${escapeHtml(p.kind)} · ${escapeHtml(p.records)}</p>
             </div>
-            ${badge(STATUS_LABEL[p.status], p.status === 'live' ? 'active' : isImport ? 'neutral' : 'info')}
+            ${action}
         </div>
-        <p class="text-xs text-slate-600 dark:text-slate-300 mt-2 flex-1">${escapeHtml(p.records)}</p>
-        ${isImport && p.notes ? `<p class="text-xs text-slate-500 dark:text-slate-400 mt-2">${escapeHtml(p.notes)}</p>` : ''}
-        ${isImport ? '' : `<details class="mt-3 text-xs">
-            <summary class="cursor-pointer font-semibold text-blue-600 dark:text-blue-400">How to attach</summary>
-            <div class="mt-2">${steps(p)}
-                ${p.notes ? `<p class="text-slate-500 dark:text-slate-400 mt-2">${escapeHtml(p.notes)}</p>` : ''}
-            </div>
-        </details>`}
-        <div class="mt-3">
-            ${isImport
-                ? button('Import a statement', { action: 'nav', data: { target: 'reports' }, tone: 'ghost', size: 'sm' })
-                : button('Connect', { action: 'conn:create', data: { provider: p.id }, size: 'sm' })}
-        </div>
-    </div>`;
+        ${isImport
+            ? (p.notes ? `<p class="text-[13px] ink-3 mt-1">${escapeHtml(p.notes)}</p>` : '')
+            : `<details class="mt-1 text-sm">
+                <summary class="inline-flex items-center min-h-[32px] cursor-pointer text-[13px] font-medium text-[color:var(--action-ink)]">How to attach</summary>
+                <div class="mt-2 mb-1 max-w-[70ch]">${steps(p)}
+                    ${p.notes ? `<p class="text-[13px] ink-3 mt-2">${escapeHtml(p.notes)}</p>` : ''}
+                </div>
+            </details>`}
+    </li>`;
 }
 
 /* ------------------------------------------------- apps that read Trea */
@@ -114,7 +120,7 @@ function codeBlock(text) {
 }
 
 function keyRow(k) {
-    return `<li class="py-3 flex flex-wrap items-center justify-between gap-3">
+    return `<li class="hairline-t py-3 min-h-[64px] flex flex-wrap items-center justify-between gap-3">
         <div class="min-w-0">
             <p class="font-semibold text-sm">${escapeHtml(k.name)} <span class="font-mono text-xs text-slate-500 dark:text-slate-400">${escapeHtml(k.hint ?? '')}</span></p>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -138,11 +144,11 @@ function appsCard() {
         ${sectionHeader('Apps that read Trea', 'Give an app or AI assistant a read-only key. It sees your figures. It cannot record, change or move anything.', button('Create key', { action: 'apikey:create' }))}
 
         ${keys.length
-            ? `<ul class="divide-y divide-slate-200 dark:divide-slate-700 mt-2">${keys.map(keyRow).join('')}</ul>`
-            : '<p class="text-sm text-slate-500 dark:text-slate-400 mt-2">No keys yet.</p>'}
+            ? `<ul class="hairline-b">${keys.map(keyRow).join('')}</ul>`
+            : emptyState('No keys yet. An app can read nothing until you create one.')}
 
         <details class="mt-4 text-sm">
-            <summary class="cursor-pointer font-semibold text-blue-600 dark:text-blue-400">How to connect an app</summary>
+            <summary class="inline-flex items-center min-h-[32px] cursor-pointer font-medium text-[color:var(--action-ink)]">How to connect an app</summary>
             <div class="mt-3 space-y-4">
                 <div>
                     <p class="font-semibold">AI assistants (MCP)</p>
@@ -179,15 +185,15 @@ export function render() {
 
     return `
         ${pageTitle('Connections', 'Record payments from the tools that hold your money. Trea reads events only. It never moves money.')}
-        ${state.session?.demo ? card(emptyState('Connections need a real organisation. In the demo you can read the setup steps.'), { className: 'mb-6' }) : ''}
+        ${state.session?.demo ? `<p class="text-[15px] ink-2 -mt-4 mb-8">The demo cannot connect. You can read every provider's steps below.</p>` : ''}
 
-        ${active.length ? `<div class="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-8">${active.map(connectionCard).join('')}</div>` : ''}
+        ${active.length ? `<div class="mb-12">${active.map(connectionCard).join('')}<div class="hairline-t"></div></div>` : ''}
 
         ${card(`
             ${sectionHeader('Add a connection', 'Create a link, paste it into the provider, then add your keys.')}
             ${groups.map(([title, list]) => `
-                <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mt-5 mb-3 first:mt-0">${escapeHtml(title)}</h4>
-                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">${list.map(providerTile).join('')}</div>`).join('')}
+                <h4 class="text-xs font-medium uppercase tracking-[0.04em] ink-3 mt-8 mb-2 first:mt-0">${escapeHtml(title)} <span class="tabular-nums">· ${list.length}</span></h4>
+                <ul class="hairline-b">${list.map(providerTile).join('')}</ul>`).join('')}
         `)}
 
         ${appsCard()}`;

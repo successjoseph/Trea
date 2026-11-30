@@ -89,7 +89,24 @@ const BADGE_TONES = {
     info: 'bg-slate-500/15 ink-2'
 };
 
+/** Dot colours for states. A state is always a dot plus a word, never colour alone. */
+const DOT_TONES = {
+    active: 'bg-[color:var(--status)]',
+    pending: 'bg-amber-500',
+    held: 'bg-amber-500',
+    danger: 'bg-rose-500',
+    void: 'bg-slate-400',
+    info: 'bg-[color:var(--action)]'
+};
+
+export function statusDot(text, tone = 'info') {
+    return `<span class="inline-flex items-center gap-2 text-sm ink-2 whitespace-nowrap">
+        <span class="w-2 h-2 rounded-full shrink-0 ${DOT_TONES[tone] ?? DOT_TONES.info}" aria-hidden="true"></span>${escapeHtml(text)}</span>`;
+}
+
+/** States show as a dot and a word. Labels that are not states (roles, categories) stay as quiet pills. */
 export function badge(text, tone = 'neutral') {
+    if (tone in DOT_TONES && tone !== 'info') return statusDot(text, tone);
     return `<span class="inline-block px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${BADGE_TONES[tone] ?? BADGE_TONES.neutral}">${escapeHtml(text)}</span>`;
 }
 
@@ -103,10 +120,11 @@ export function statusBadge(status) {
     return badge(labels[status] ?? status, status);
 }
 
+/** Nothing to list yet: one row, left-aligned, with the first step beside it. */
 export function emptyState(message, action = '') {
-    return `<div class="py-10 px-4 text-center">
-        <p class="text-sm ink-3">${escapeHtml(message)}</p>
-        ${action ? `<div class="mt-4">${action}</div>` : ''}
+    return `<div class="hairline-t hairline-b py-4 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-[15px] ink-2 max-w-[70ch]">${escapeHtml(message)}</p>
+        ${action ? `<div class="shrink-0">${action}</div>` : ''}
     </div>`;
 }
 

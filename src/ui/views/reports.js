@@ -32,6 +32,8 @@ function monthEndCard() {
                 can('snapshot.create') ? button('Take a checkpoint now', { action: 'snapshot:manual', tone: 'ghost', size: 'sm' }) : '')}`);
     }
 
+    const sealedCount = snapshots.filter((s) => s.auto !== false).length;
+    const latest = snapshots.find((s) => s.auto !== false);
     const rows = snapshots.map((s) => {
         const mk = s.monthKey ?? s.id;
         const auto = s.auto !== false;
@@ -49,7 +51,7 @@ function monthEndCard() {
 
     return card(`
         ${sectionHeader('Month end',
-            'Sealed automatically when the first entry of a new month arrives - the closing figure therefore excludes the entry that triggered it.',
+            `${sealedCount} month${sealedCount === 1 ? '' : 's'} sealed · last ${latest ? monthLabel(latest.monthKey ?? latest.id) + ' at ' + fmt(closingOf(latest)) : 'none yet'}. A month seals itself when the first entry of the next month arrives.`,
             can('snapshot.create') ? button('Checkpoint this month', { action: 'snapshot:manual', tone: 'ghost', size: 'sm' }) : '')}
         ${table({ headers: ['Month', 'Opening', 'In', 'Out', 'Closing', 'Entries', 'Type', 'By'], rows })}`);
 }

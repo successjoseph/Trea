@@ -12,11 +12,11 @@ export function AuthGate({ router }: { router: Router }) {
     return (
         <div
             id="auth-guard"
-            className="fixed inset-0 z-50 overflow-y-auto flex flex-col items-center justify-center px-4 py-12"
+            className="auth-scene dark fixed inset-0 z-50 overflow-y-auto flex flex-col items-center justify-center px-4 py-12"
         >
-            <h1 className="text-6xl md:text-7xl font-extrabold tracking-tighter mb-3">
+            <h1 className="text-6xl md:text-7xl font-extrabold tracking-tighter mb-3 drop-shadow-[0_4px_24px_rgb(0_0_0/0.6)]">
                 <span className="text-blue-500">T</span>
-                <span className="text-[color:var(--ink)] dark:text-white">R</span>
+                <span className="text-white">R</span>
                 <span className="text-red-500">E</span>
                 <span className="text-green-500">A</span>
             </h1>

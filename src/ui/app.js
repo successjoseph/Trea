@@ -16,7 +16,7 @@ import { ok, err, warn, info, toast, confirmDialog, formDialog, secretDialog } f
 import { initTheme, setPreference, cycleTheme, currentPreference } from './theme.js';
 import { icon } from './icons.js';
 import { initShortcuts, registerCommand, openPalette } from './shortcuts.js';
-import { badge, card, sectionHeader } from './components.js';
+import { badge, button, card, sectionHeader } from './components.js';
 
 import {
     createTransaction, correctTransaction, discardPending, reverseTransaction,
@@ -81,7 +81,9 @@ let importCandidates = [];
  * the URL by hand. Keeping history changes and rendering in one place is what
  * makes the back button work: it never needs a second code path.
  */
-function applyView(id) {
+function applyView(target) {
+    const [id, query] = String(target).split('?');
+    if (id === 'ledger' && query !== undefined) state.ui.filters = ledgerView.filtersFromQuery(query);
     const requested = VIEWS.find((v) => v.id === id) ?? VIEWS[0];
     if (requested.perm && !can(requested.perm)) {
         warn('You do not have access to that section.');
@@ -126,8 +128,13 @@ export function renderCurrentView() {
     const view = VIEWS.find((v) => v.id === state.ui.view) ?? VIEWS[0];
     const root = $('#view-root');
     if (!root) return;
-    root.innerHTML = `<div class="view-wrap">${view.module.render()}</div>`;
+    root.innerHTML = `<div class="view-wrap"><div id="pending-strip">${overview.renderPendingStrip()}</div>${view.module.render()}</div>`;
     root.scrollTop = 0;
+    // Keep the ledger's filters in the address without adding history entries.
+    if (view.id === 'ledger') {
+        const hash = ledgerView.filtersToHash();
+        if (location.hash !== hash) history.replaceState(null, '', hash);
+    }
     renderSidebar();
     renderHeader();
     applyPermissionsToDom(root);
@@ -246,9 +253,66 @@ function renderHeader() {
         node.innerHTML = `
             <span class="font-semibold truncate">${escapeHtml(session.name)}</span>
             ${badge(ROLE_LABELS[session.role] ?? session.role, 'neutral')}
-            ${session.demo ? badge('Demo', 'neutral') : ''}
-            ${alertCount ? badge(`${alertCount} alert${alertCount === 1 ? '' : 's'}`, 'pending') : ''}`;
+            ${session.demo ? badge('Demo', 'neutral') : ''}`;
     }
+    renderAlertDock();
+}
+
+/* ------------------------------------------------------------ ! button */
+
+const ALERT_ORDER = { critical: 0, warn: 1, info: 2 };
+const ALERT_TONE = { critical: 'danger', warn: 'pending', info: 'info' };
+const FIX_LABEL = {
+    ledger: 'Open ledger', budgets: 'Open budgets', planning: 'Open planning', approvals: 'Review',
+    members: 'See members', snapshots: 'Open reports', reports: 'Open reports', goals: 'Open goals'
+};
+let alertsOpen = false;
+
+/** Everything that needs a look, in one fixed button. Hidden when nothing is pending. */
+function renderAlertDock() {
+    let dock = document.getElementById('alert-dock');
+    if (!dock) {
+        dock = document.createElement('div');
+        dock.id = 'alert-dock';
+        dock.className = 'alert-dock';
+        document.body.appendChild(dock);
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && alertsOpen) { setAlertsOpen(false); $('#alert-btn')?.focus(); }
+        });
+        document.addEventListener('click', (e) => {
+            if (alertsOpen && e.target.isConnected && !e.target.closest('#alert-dock')) setAlertsOpen(false);
+        });
+    }
+    const alerts = (state.session ? state.alerts : [])
+        .slice()
+        .sort((a, b) => (ALERT_ORDER[a.level] ?? 3) - (ALERT_ORDER[b.level] ?? 3));
+    if (!alerts.length) { alertsOpen = false; dock.innerHTML = ''; return; }
+
+    const urgent = alerts.some((a) => a.level === 'critical');
+    dock.innerHTML = `
+        ${alertsOpen ? `<div id="alert-panel" class="alert-panel surface-overlay" role="dialog" aria-label="Needs a look">
+            <p class="text-sm font-semibold px-4 pt-4 pb-2">Needs a look</p>
+            <ul>${alerts.map((a) => `<li class="hairline-t px-4 py-3 flex items-start gap-3">
+                <span class="mt-1.5 w-2 h-2 rounded-full shrink-0 ${a.level === 'critical' ? 'bg-rose-500' : a.level === 'warn' ? 'bg-amber-500' : 'bg-[color:var(--action)]'}" aria-hidden="true"></span>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[15px] font-medium">${escapeHtml(a.title)}</p>
+                    <p class="text-[13px] ink-3 mt-0.5">${escapeHtml(a.body)}</p>
+                </div>
+                ${a.view ? button(FIX_LABEL[a.view] ?? 'Open', { action: 'alert:go', data: { target: a.view }, tone: 'ghost', size: 'sm' }) : ''}
+            </li>`).join('')}</ul>
+        </div>` : ''}
+        <button id="alert-btn" type="button" class="alert-btn" data-action="alert:toggle"
+            aria-expanded="${String(alertsOpen)}" aria-controls="alert-panel"
+            aria-label="${alerts.length} thing${alerts.length === 1 ? '' : 's'} need${alerts.length === 1 ? 's' : ''} a look">
+            <span aria-hidden="true" class="text-lg font-bold leading-none">!</span>
+            <span class="alert-count" style="background:${urgent ? '#e11d48' : '#f59e0b'};color:${urgent ? '#fff' : '#111'}" aria-hidden="true">${alerts.length}</span>
+        </button>`;
+}
+
+function setAlertsOpen(open) {
+    alertsOpen = open;
+    renderAlertDock();
+    if (open) $('#alert-panel button')?.focus();
 }
 
 /** Re-render only the pending strip, so a ticking countdown is cheap. */
@@ -293,6 +357,9 @@ function registerActions() {
         if (yes) await signOutNow();
     }));
     onAction('theme:set', ({ pref }) => { setPreference(pref); renderCurrentView(); });
+    onAction('overview:chart', ({ mode }) => { overview.setChartMode(mode); renderCurrentView(); });
+    onAction('alert:toggle', () => setAlertsOpen(!alertsOpen));
+    onAction('alert:go', ({ target }) => { setAlertsOpen(false); navigate(target); });
     onAction('sidebar:toggle', () => setSidebar(isRail() ? 'open' : 'rail'));
     onAction('drawer:open', () => setDrawer(true));
     onAction('drawer:close', () => setDrawer(false));
@@ -319,14 +386,16 @@ function registerActions() {
             if (result.sealedMonths?.length) {
                 toast(`${result.sealedMonths.map(monthLabel).join(' and ')} sealed automatically before this entry.`, 'info', 7000);
             }
-            ok(`${type[0].toUpperCase() + type.slice(1)} published - correctable for a few more seconds.`);
-            navigate('overview');
+            ok(`${recordView.typeLabel(type)} recorded.`);
+            renderCurrentView();
+            $('#rec-amount')?.focus();
         } finally {
             trigger.disabled = false;
         }
     }));
 
     onAction('tx:correct', ({ id }) => run(async () => {
+        closeEntryDialog();
         const tx = state.transactions.find((t) => t.id === id);
         if (!tx) return warn('That entry is gone.');
         const values = await formDialog({
@@ -346,6 +415,7 @@ function registerActions() {
     }));
 
     onAction('tx:discard', ({ id }) => run(async () => {
+        closeEntryDialog();
         const yes = await confirmDialog({
             title: 'Discard this entry?', tone: 'danger',
             body: 'It never reached the balance, so nothing needs unwinding. It will be removed and the discard recorded in the audit log.',
@@ -358,6 +428,7 @@ function registerActions() {
     }));
 
     onAction('tx:reverse', ({ id }) => run(async () => {
+        closeEntryDialog();
         const tx = state.transactions.find((t) => t.id === id);
         const values = await formDialog({
             title: 'Reverse this entry',
@@ -370,9 +441,11 @@ function registerActions() {
         if (!values) return;
         await reverseTransaction(id, values.reason);
         ok('Reversal posted.');
+        renderCurrentView();
     }));
 
     onAction('tx:approve', ({ id }) => run(async () => {
+        closeEntryDialog();
         const tx = state.transactions.find((t) => t.id === id);
         const yes = await confirmDialog({
             title: 'Approve this spend?',
@@ -761,23 +834,88 @@ function registerActions() {
     }));
 
     /* --- ledger filters --- */
-    onAction('ledger:filter', () => { readFilters(); state.ui.ledgerPage = 0; renderCurrentView(); });
-    onAction('ledger:clear', () => { state.ui.filters = { ...EMPTY_FILTERS }; state.ui.ledgerPage = 0; renderCurrentView(); });
-    onAction('ledger:page', ({ delta }) => { state.ui.ledgerPage += Number(delta); renderCurrentView(); });
+    onAction('ledger:filter', () => { readFilters(); ledgerView.resetMonths(); renderCurrentView(); });
+    onAction('ledger:clear', () => { state.ui.filters = { ...EMPTY_FILTERS }; ledgerView.resetMonths(); renderCurrentView(); });
+    onAction('ledger:unset', ({ key }) => {
+        state.ui.filters = { ...state.ui.filters, [key]: EMPTY_FILTERS[key] };
+        renderCurrentView();
+    });
+    onAction('ledger:filters', () => { ledgerView.toggleFiltersPanel(); renderCurrentView(); $('#filter-status')?.focus(); });
+    onAction('ledger:fold', ({ month }) => {
+        ledgerView.toggleFold(month);
+        renderCurrentView();
+        $(`[data-action="ledger:fold"][data-month="${month}"]`)?.focus();
+    });
+    onAction('ledger:more', () => { ledgerView.showMoreMonths(); renderCurrentView(); });
+    onAction('ledger:open', ({ id }, trigger) => openEntryDialog(id, trigger));
+    onAction('ledger:close', () => closeEntryDialog());
+
+    /* --- record --- */
+    onAction('record:type', ({ type }) => {
+        recordView.setType(type);
+        renderCurrentView();
+        $(`[data-action="record:type"][data-type="${type}"]`)?.focus();
+    });
+    onAction('record:add-member', () => run(async () => {
+        const values = await formDialog({
+            title: 'Add a member',
+            submitLabel: 'Add member',
+            fields: [
+                { name: 'name', label: 'Name', required: true },
+                { name: 'email', label: 'Email', type: 'email', required: true },
+                { name: 'duesMonthly', label: 'Monthly dues', type: 'number', hint: 'Optional.' }
+            ]
+        });
+        if (!values) return;
+        await addMember(values);
+        ok('Member added.');
+        renderCurrentView();
+    }));
 }
 
+/** Read the filter controls on screen; any not shown keep their current value. */
 function readFilters() {
-    const value = (id) => $('#' + id)?.value ?? '';
-    state.ui.filters = {
-        ...EMPTY_FILTERS,
-        text: value('filter-text'),
-        type: value('filter-type') || 'all',
-        status: value('filter-status') || 'all',
-        category: value('filter-category') || 'all',
-        member: value('filter-member') || 'all',
-        from: value('filter-from'),
-        to: value('filter-to')
+    const current = { ...EMPTY_FILTERS, ...state.ui.filters };
+    const value = (key) => {
+        const node = $('#filter-' + key);
+        if (!node) return current[key];
+        return node.value || EMPTY_FILTERS[key];
     };
+    state.ui.filters = {
+        ...current,
+        text: value('text'), type: value('type'), status: value('status'),
+        category: value('category'), member: value('member'), from: value('from'), to: value('to')
+    };
+}
+
+/* ------------------------------------------------------- Entry window */
+
+let entryReturnFocus = null;
+
+function closeEntryDialog() {
+    const overlay = $('#entry-dialog');
+    if (!overlay) return;
+    overlay.remove();
+    if (entryReturnFocus?.isConnected) entryReturnFocus.focus();
+    entryReturnFocus = null;
+}
+
+function openEntryDialog(id, trigger) {
+    const markup = ledgerView.renderEntryDialog(id);
+    if (!markup) return warn('That entry is gone.');
+    let overlay = $('#entry-dialog');
+    if (!overlay) {
+        entryReturnFocus = trigger;
+        overlay = document.createElement('div');
+        overlay.id = 'entry-dialog';
+        overlay.className = 'fixed inset-0 z-[100] bg-black/60 flex items-start sm:items-center justify-center p-4 overflow-y-auto';
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) closeEntryDialog(); });
+        overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeEntryDialog(); } });
+        document.body.appendChild(overlay);
+    }
+    overlay.innerHTML = markup;
+    applyPermissionsToDom(overlay);
+    overlay.querySelector('[data-action="ledger:close"]')?.focus();
 }
 
 /* ------------------------------------------------------------- Dialogs */
@@ -1033,13 +1171,23 @@ function wireImportInput() {
 function wireLiveFilterInput() {
     const rerun = debounce(() => {
         if (state.ui.view !== 'ledger') return;
+        const caret = $('#filter-text')?.selectionStart ?? null;
         readFilters();
-        state.ui.ledgerPage = 0;
+        ledgerView.resetMonths();
         renderCurrentView();
-        $('#filter-text')?.focus();
-    }, 260);
+        const box = $('#filter-text');
+        if (box) { box.focus(); if (caret !== null) box.setSelectionRange(caret, caret); }
+    }, 250);
     document.addEventListener('input', (event) => {
         if (event.target?.id === 'filter-text') rerun();
+    });
+    document.addEventListener('change', (event) => {
+        if (state.ui.view !== 'ledger' || !/^filter-(type|status|category|member|from|to)$/.test(event.target?.id ?? '')) return;
+        const id = event.target.id;
+        readFilters();
+        ledgerView.resetMonths();
+        renderCurrentView();
+        $('#' + id)?.focus();
     });
 }
 
@@ -1053,6 +1201,7 @@ export function bootUi() {
     registerCommands();
     wireImportInput();
     wireLiveFilterInput();
+    recordView.wireRecordForm();
 
     initShortcuts(Object.fromEntries(VIEWS.map((v) => [v.key, () => navigate(v.id)])));
 

@@ -26,7 +26,7 @@ function niceBounds(values) {
 }
 
 function emptyState(message) {
-    return `<div class="h-full w-full flex items-center justify-center text-sm ink-3">${escapeHtml(message)}</div>`;
+    return `<div class="h-full w-full flex items-start pt-2 text-[15px] ink-2">${escapeHtml(message)}</div>`;
 }
 
 /**

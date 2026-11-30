@@ -119,7 +119,7 @@ export function render() {
         ${pageTitle('Members', `${active} active · ${state.members.length - active} archived`)}
         ${addMemberCard()}
         <div id="member-detail" class="my-6"></div>
-        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 mt-6">
+        <div class="flex flex-col gap-12 mt-6">
             ${membersTable()}
             ${arrearsCard()}
         </div>`;
