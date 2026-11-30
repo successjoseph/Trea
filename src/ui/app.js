@@ -13,7 +13,8 @@ import { fmt, toMajor } from '../core/money.js';
 import { monthLabel, monthKey, dayKey, fmtDateTime } from '../core/time.js';
 
 import { ok, err, warn, info, toast, confirmDialog, formDialog, secretDialog } from './toast.js';
-import { initTheme, setPreference, cycleTheme } from './theme.js';
+import { initTheme, setPreference, cycleTheme, currentPreference } from './theme.js';
+import { icon } from './icons.js';
 import { initShortcuts, registerCommand, openPalette } from './shortcuts.js';
 import { badge, card, sectionHeader } from './components.js';
 
@@ -93,7 +94,7 @@ function applyView(id) {
     state.ui.view = requested.id;
     renderCurrentView();
     emit(EVENTS.VIEW_CHANGED, requested.id);
-    if (window.innerWidth < 768) $('#sidebar')?.classList.add('-translate-x-full');
+    setDrawer(false);
     return requested;
 }
 
@@ -125,25 +126,113 @@ export function renderCurrentView() {
     const view = VIEWS.find((v) => v.id === state.ui.view) ?? VIEWS[0];
     const root = $('#view-root');
     if (!root) return;
-    root.innerHTML = view.module.render();
+    root.innerHTML = `<div class="view-wrap">${view.module.render()}</div>`;
     root.scrollTop = 0;
-    renderNav();
+    renderSidebar();
     renderHeader();
     applyPermissionsToDom(root);
 }
 
-function renderNav() {
-    const nav = $('#sidebar-nav');
-    if (!nav) return;
-    nav.innerHTML = VIEWS
-        .filter((v) => !v.perm || can(v.perm))
-        .map((v) => `
-            <button data-action="nav" data-target="${v.id}"
-                class="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium transition flex items-center justify-between
-                    ${state.ui.view === v.id ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-800'}">
-                <span>${escapeHtml(v.label)}</span>
-                <kbd class="text-[10px] opacity-50 font-mono">${v.key}</kbd>
-            </button>`).join('');
+/* ------------------------------------------------------------- Sidebar */
+
+const isPhone = () => window.matchMedia('(max-width: 767px)').matches;
+const isRail = () => document.documentElement.dataset.sidebar === 'rail' && !isPhone();
+
+function setSidebar(mode) {
+    document.documentElement.dataset.sidebar = mode;
+    try { localStorage.setItem('trea:sidebar', mode); } catch { /* storage blocked; lasts for this page */ }
+    hideTip();
+    renderSidebar();
+}
+
+function setDrawer(open) {
+    hideTip();
+    if (open) document.documentElement.dataset.drawer = 'open';
+    else delete document.documentElement.dataset.drawer;
+    $('#hamburger-btn')?.setAttribute('aria-expanded', String(open));
+    if (open) $('#sidebar .nav-item[aria-current="page"], #sidebar .nav-item')?.focus();
+}
+
+const THEMES = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']];
+
+function renderSidebar() {
+    const side = $('#sidebar');
+    if (!side) return;
+    const rail = document.documentElement.dataset.sidebar === 'rail';
+    const pref = currentPreference();
+    const pendingNote = state.totals.pendingCount
+        ? `${fmt(state.totals.pendingMinor, { showSign: true })} waiting is not included`
+        : 'Every entry counted';
+
+    side.innerHTML = `
+        <div class="side-top">
+            <button class="icon-btn side-toggle" data-action="sidebar:toggle" data-tip="${rail ? 'Expand sidebar' : 'Collapse sidebar'} (Ctrl+B)"
+                aria-label="${rail ? 'Expand sidebar' : 'Collapse sidebar'}" aria-expanded="${String(!rail)}" aria-controls="sidebar-nav">${icon('panel')}</button>
+            <span class="side-brand">Trea</span>
+            <button class="icon-btn menu-btn ml-auto" data-action="drawer:close" aria-label="Close menu">${icon('close')}</button>
+        </div>
+
+        <nav id="sidebar-nav" class="nav" aria-label="Sections">
+            ${VIEWS.filter((v) => !v.perm || can(v.perm)).map((v) => `
+                <button class="nav-item" data-action="nav" data-target="${v.id}" data-tip="${escapeHtml(v.label)}"
+                    ${state.ui.view === v.id ? 'aria-current="page"' : ''}>
+                    ${icon(v.id)}<span class="nav-label">${escapeHtml(v.label)}</span><kbd class="nav-key">${v.key}</kbd>
+                </button>`).join('')}
+        </nav>
+
+        <div class="side-foot">
+            <div class="side-balance">
+                <p class="text-xs ink-3">Balance</p>
+                <p id="header-balance" class="text-lg font-semibold tabular-nums" title="${escapeHtml(pendingNote)}">${escapeHtml(fmt(state.totals.balanceMinor))}</p>
+            </div>
+            <button class="foot-row" data-action="palette" data-tip="Search and commands (Ctrl+K)" aria-label="Search and commands">
+                ${icon('search')}<span class="foot-label">Search</span><kbd class="nav-key foot-label">Ctrl K</kbd>
+            </button>
+            ${state.session?.demo ? `<button class="foot-row" data-action="demo:reset" data-tip="Reset demo data" aria-label="Reset demo data">
+                ${icon('reset')}<span class="foot-label">Reset demo data</span></button>` : ''}
+            <div class="theme-switch" role="group" aria-label="Theme">
+                ${THEMES.map(([id, label]) => `<button class="icon-btn" data-action="theme:set" data-pref="${id}" aria-pressed="${String(pref === id)}"
+                    aria-label="${label} theme" data-tip="${label}">${icon(id === 'system' ? 'system' : id === 'light' ? 'sun' : 'moon')}</button>`).join('')}
+            </div>
+            <button class="foot-row" data-action="signout" data-tip="Sign out" aria-label="Sign out">
+                ${icon('signout')}<span class="foot-label">Sign out</span>
+            </button>
+        </div>`;
+}
+
+/* Tooltips for the icon rail: shown on hover and keyboard focus. */
+let tipNode = null;
+function showTip(target) {
+    if (!isRail() || !target?.dataset.tip) return;
+    hideTip();
+    const box = target.getBoundingClientRect();
+    tipNode = document.createElement('div');
+    tipNode.className = 'tip';
+    tipNode.setAttribute('role', 'tooltip');
+    tipNode.textContent = target.dataset.tip;
+    document.body.appendChild(tipNode);
+    tipNode.style.left = (box.right + 10) + 'px';
+    tipNode.style.top = (box.top + box.height / 2 - tipNode.offsetHeight / 2) + 'px';
+}
+function hideTip() { tipNode?.remove(); tipNode = null; }
+
+function wireSidebar() {
+    const side = $('#sidebar');
+    side?.addEventListener('mouseover', (e) => showTip(e.target.closest('[data-tip]')));
+    side?.addEventListener('mouseout', (e) => { if (!e.relatedTarget?.closest?.('[data-tip]')) hideTip(); });
+    side?.addEventListener('focusin', (e) => showTip(e.target.closest('[data-tip]')));
+    side?.addEventListener('focusout', hideTip);
+    window.addEventListener('resize', hideTip);
+    document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'b') {
+            e.preventDefault();
+            if (isPhone()) setDrawer(document.documentElement.dataset.drawer !== 'open');
+            else setSidebar(isRail() ? 'open' : 'rail');
+        } else if (e.key === 'Escape' && document.documentElement.dataset.drawer === 'open') {
+            setDrawer(false);
+            $('#hamburger-btn')?.focus();
+        }
+    });
 }
 
 function renderHeader() {
@@ -155,20 +244,11 @@ function renderHeader() {
     const node = $('#welcome-msg');
     if (node) {
         node.innerHTML = `
-            <span class="font-semibold">${escapeHtml(session.name)}</span>
-            <span class="ml-2">${badge(ROLE_LABELS[session.role] ?? session.role, session.role === 'owner' ? 'danger' : 'info')}</span>
-            ${session.demo ? badge('Demo sandbox', 'pending') : ''}
-            ${alertCount ? badge(`${alertCount} alert${alertCount === 1 ? '' : 's'}`, 'danger') : ''}`;
+            <span class="font-semibold truncate">${escapeHtml(session.name)}</span>
+            ${badge(ROLE_LABELS[session.role] ?? session.role, 'neutral')}
+            ${session.demo ? badge('Demo', 'neutral') : ''}
+            ${alertCount ? badge(`${alertCount} alert${alertCount === 1 ? '' : 's'}`, 'pending') : ''}`;
     }
-
-    const balance = $('#header-balance');
-    if (balance) {
-        balance.textContent = fmt(state.totals.balanceMinor);
-        balance.title = state.totals.pendingCount
-            ? `${fmt(state.totals.pendingMinor, { showSign: true })} pending release is not included`
-            : 'All entries published';
-    }
-    $('#demo-reset-btn')?.classList.toggle('hidden', !session.demo);
 }
 
 /** Re-render only the pending strip, so a ticking countdown is cheap. */
@@ -213,6 +293,9 @@ function registerActions() {
         if (yes) await signOutNow();
     }));
     onAction('theme:set', ({ pref }) => { setPreference(pref); renderCurrentView(); });
+    onAction('sidebar:toggle', () => setSidebar(isRail() ? 'open' : 'rail'));
+    onAction('drawer:open', () => setDrawer(true));
+    onAction('drawer:close', () => setDrawer(false));
     onAction('theme:cycle', () => { const next = cycleTheme(); info(`Theme: ${next}`); renderCurrentView(); });
     onAction('palette', () => openPalette());
     onAction('demo:reset', () => run(async () => {
@@ -762,14 +845,14 @@ async function permissionsDialog(person) {
     const denies = new Set(person.denies ?? []);
 
     const overlay = document.createElement('div');
-    overlay.className = 'fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto';
+    overlay.className = 'fixed inset-0 z-[110] bg-black/60 flex items-center justify-center p-4 overflow-y-auto';
     overlay.innerHTML = `
-        <div class="bg-white dark:bg-slate-800 dark:text-slate-100 rounded-xl shadow-2xl max-w-2xl w-full p-6 my-8">
+        <div class="surface-overlay rounded-[14px] max-w-2xl w-full p-6 my-8">
             <h3 class="text-lg font-bold mb-1">Permissions for ${escapeHtml(person.name ?? person.email)}</h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">
                 Ticked greyed rows come with the ${escapeHtml(ROLE_LABELS[person.role] ?? person.role)} role. Untick one to take it away; tick an extra to grant it.
             </p>
-            <div class="max-h-80 overflow-y-auto border rounded-lg dark:border-slate-700">
+            <div class="max-h-80 overflow-y-auto border border-[color:var(--hairline)] rounded-[10px]">
                 ${Object.entries(PERMISSIONS).map(([key, label]) => {
                     const inRole = base.has(key);
                     const checked = inRole ? !denies.has(key) : grants.has(key);
@@ -783,8 +866,8 @@ async function permissionsDialog(person) {
                 }).join('')}
             </div>
             <div class="flex justify-end gap-2 mt-4">
-                <button data-role="cancel" class="px-4 py-2 rounded border dark:border-slate-600">Cancel</button>
-                <button data-role="save" class="px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700">Save permissions</button>
+                <button data-role="cancel" class="min-h-[40px] px-4 rounded-[10px] border border-[color:var(--edge)] hover:bg-[color:var(--hairline)]">Cancel</button>
+                <button data-role="save" class="min-h-[40px] px-4 rounded-[10px] bg-[color:var(--action-fill)] text-white font-medium hover:brightness-90">Save permissions</button>
             </div>
         </div>`;
 
@@ -819,22 +902,22 @@ async function permissionsDialog(person) {
 function showPasscodeDialog({ code, email, role, expiresAtMs }) {
     const overlay = document.createElement('div');
     overlay.setAttribute('role', 'dialog');
-    overlay.className = 'fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4';
+    overlay.className = 'fixed inset-0 z-[110] bg-black/60 flex items-center justify-center p-4';
     overlay.innerHTML = `
-        <div class="bg-white dark:bg-slate-800 dark:text-slate-100 rounded-xl shadow-2xl max-w-md w-full p-6">
+        <div class="surface-overlay rounded-[14px] max-w-md w-full p-6">
             <h3 class="text-lg font-bold mb-1">Passcode for ${escapeHtml(email)}</h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">
                 Joins as ${escapeHtml(ROLE_LABELS[role] ?? role)}. Works once, only for ${escapeHtml(email)}, until ${escapeHtml(fmtDateTime(expiresAtMs))}.
             </p>
             <div class="flex items-center justify-between gap-3 rounded-lg bg-slate-100 dark:bg-slate-900 px-4 py-3">
                 <span id="passcode-value" class="font-mono text-2xl tracking-widest select-all">${escapeHtml(code)}</span>
-                <button data-role="copy" class="px-3 py-1.5 rounded bg-blue-600 text-white text-sm hover:bg-blue-700">Copy</button>
+                <button data-role="copy" class="min-h-[40px] px-4 rounded-[10px] bg-[color:var(--action-fill)] text-white font-medium hover:brightness-90 text-sm">Copy</button>
             </div>
             <p class="text-xs text-amber-700 dark:text-amber-300 mt-4">
                 This is the only time the code is shown. Send it to them yourself. If it expires, create a new one.
             </p>
             <div class="flex justify-end mt-5">
-                <button data-role="close" class="px-4 py-2 rounded border dark:border-slate-600">Done</button>
+                <button data-role="close" class="min-h-[40px] px-4 rounded-[10px] border border-[color:var(--edge)] hover:bg-[color:var(--hairline)]">Done</button>
             </div>
         </div>`;
     document.body.appendChild(overlay);
@@ -930,17 +1013,17 @@ function wireImportInput() {
                     ${summary.warnings ? `· <span class="text-amber-600">${summary.warnings} with warnings</span>` : ''}
                     · net ${escapeHtml(summary.netLabel)}
                 </p>
-                <div class="max-h-72 overflow-auto border rounded dark:border-slate-700">
+                <div class="max-h-72 overflow-auto border border-[color:var(--hairline)] rounded-[10px]">
                     <table class="w-full text-left">
-                        <thead class="text-[11px] uppercase text-slate-500 sticky top-0 bg-white dark:bg-slate-800">
+                        <thead class="text-[11px] uppercase text-slate-500 sticky top-0 bg-[color:var(--overlay)]">
                             <tr><th class="p-2">Line</th><th class="p-2">Date</th><th class="p-2">Type</th><th class="p-2">Amount</th><th class="p-2">Member</th><th class="p-2">Reason</th><th class="p-2">Notes</th></tr>
                         </thead>
                         <tbody>${rows}</tbody>
                     </table>
                 </div>
                 <div class="flex gap-2 items-center mt-3">
-                    <button data-action="import:commit" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700">Import ${summary.valid} rows</button>
-                    <button data-action="import:cancel" class="px-4 py-2 rounded-lg border dark:border-slate-600 text-sm">Cancel</button>
+                    <button data-action="import:commit" class="min-h-[40px] px-4 rounded-[10px] bg-[color:var(--action-fill)] text-white font-medium hover:brightness-90">Import ${summary.valid} rows</button>
+                    <button data-action="import:cancel" class="min-h-[40px] px-4 rounded-[10px] border border-[color:var(--edge)] hover:bg-[color:var(--hairline)]">Cancel</button>
                     <span id="import-progress" class="text-xs text-slate-500"></span>
                 </div>
             </div>`;
@@ -973,8 +1056,7 @@ export function bootUi() {
 
     initShortcuts(Object.fromEntries(VIEWS.map((v) => [v.key, () => navigate(v.id)])));
 
-    $('#hamburger-btn')?.addEventListener('click', () => $('#sidebar')?.classList.remove('-translate-x-full'));
-    $('#close-sidebar-btn')?.addEventListener('click', () => $('#sidebar')?.classList.add('-translate-x-full'));
+    wireSidebar();
     // The single place that turns a URL change - from a click, the back or
     // forward button, or a hand-edited address bar - into a rendered view.
     window.addEventListener('hashchange', () => applyView(location.hash.slice(1) || 'overview'));

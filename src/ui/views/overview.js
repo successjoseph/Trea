@@ -70,7 +70,7 @@ export function renderPendingStrip() {
 
     const totalPending = pending.reduce((s, tx) => s + (tx.amountMinor ?? 0), 0);
 
-    return `<section class="rounded-xl border-2 border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 p-4 mb-6">
+    return `<section class="rounded-[10px] border border-amber-500/40 bg-amber-500/10 p-4 mb-8">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
             <h3 class="font-bold text-sm text-amber-900 dark:text-amber-200">
                 ${pending.length} entr${pending.length === 1 ? 'y' : 'ies'} still correctable
@@ -126,7 +126,7 @@ export function render() {
 
     const tiles = [
         statTile({
-            label: 'Total balance', accent: 'blue', trend,
+            label: 'Total balance', headline: true, trend,
             value: fmt(totals.balanceMinor),
             hint: totals.pendingCount
                 ? `${fmt(totals.pendingMinor, { showSign: true })} pending release`
@@ -137,7 +137,7 @@ export function render() {
             value: fmt(flow.inflow), hint: momLabel(mom.income)
         }),
         statTile({
-            label: 'Money out this month', accent: 'red',
+            label: 'Money out this month',
             value: fmt(flow.outflow), hint: momLabel(mom.spend)
         }),
         statTile({

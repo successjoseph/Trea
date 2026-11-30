@@ -19,15 +19,15 @@ function ensureHost() {
 }
 
 const TONES = {
-    success: 'bg-emerald-600 border-emerald-700',
-    error: 'bg-rose-600 border-rose-700',
-    warn: 'bg-amber-500 border-amber-600',
-    info: 'bg-slate-800 border-slate-900'
+    success: 'border-l-emerald-500',
+    error: 'border-l-rose-500',
+    warn: 'border-l-amber-500',
+    info: 'border-l-slate-400'
 };
 
 export function toast(message, tone = 'info', ms = 3600) {
     const node = document.createElement('div');
-    node.className = `text-white text-sm px-4 py-3 rounded-lg shadow-lg border-l-4 ${TONES[tone] ?? TONES.info} transition-all duration-200 opacity-0`;
+    node.className = `surface-overlay text-sm px-4 py-3 rounded-[10px] shadow-lg !border-l-4 ${TONES[tone] ?? TONES.info} transition-all duration-200 opacity-0`;
     node.setAttribute('role', tone === 'error' ? 'alert' : 'status');
     node.textContent = message;
     ensureHost().appendChild(node);
@@ -58,24 +58,24 @@ export function confirmDialog({
 } = {}) {
     return new Promise((resolve) => {
         const overlay = document.createElement('div');
-        overlay.className = 'fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4';
+        overlay.className = 'fixed inset-0 z-[110] bg-black/60 flex items-center justify-center p-4';
         const confirmClass = tone === 'danger'
             ? 'bg-rose-600 hover:bg-rose-700'
-            : 'bg-blue-600 hover:bg-blue-700';
+            : 'bg-[color:var(--action-fill)] hover:brightness-90';
 
         const phraseBlock = typeToConfirm
             ? '<label class="block text-xs font-semibold mb-1">Type <span class="font-mono text-rose-600">'
               + escapeHtml(typeToConfirm)
-              + '</span> to continue</label><input id="confirm-phrase" class="w-full p-2 border rounded mb-4 dark:bg-slate-900 dark:border-slate-600" autocomplete="off">'
+              + '</span> to continue</label><input id="confirm-phrase" class="control mb-4" autocomplete="off">'
             : '';
 
         overlay.innerHTML = [
-            '<div class="bg-white dark:bg-slate-800 dark:text-slate-100 rounded-xl shadow-2xl max-w-md w-full p-6" role="dialog" aria-modal="true">',
+            '<div class="surface-overlay rounded-[14px] max-w-md w-full p-6" role="dialog" aria-modal="true">',
             '<h3 class="text-lg font-bold mb-2">', escapeHtml(title), '</h3>',
             '<div class="text-sm text-slate-600 dark:text-slate-300 mb-4">', escapeHtml(body), '</div>',
             phraseBlock,
             '<div class="flex justify-end gap-2">',
-            '<button data-role="cancel" class="px-4 py-2 rounded border dark:border-slate-600">', escapeHtml(cancelLabel), '</button>',
+            '<button data-role="cancel" class="min-h-[40px] px-4 rounded-[10px] border border-[color:var(--edge)] hover:bg-[color:var(--hairline)]">', escapeHtml(cancelLabel), '</button>',
             '<button data-role="confirm" class="px-4 py-2 rounded text-white ', confirmClass, '">', escapeHtml(confirmLabel), '</button>',
             '</div></div>'
         ].join('');
@@ -114,8 +114,8 @@ export function confirmDialog({
 export function formDialog({ title, fields = [], submitLabel = 'Save' }) {
     return new Promise((resolve) => {
         const overlay = document.createElement('div');
-        overlay.className = 'fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto';
-        const base = 'w-full p-2 border rounded dark:bg-slate-900 dark:border-slate-600';
+        overlay.className = 'fixed inset-0 z-[110] bg-black/60 flex items-center justify-center p-4 overflow-y-auto';
+        const base = 'control';
 
         const inputs = fields.map((f) => {
             const id = 'fd-' + f.name;
@@ -143,12 +143,12 @@ export function formDialog({ title, fields = [], submitLabel = 'Save' }) {
         }).join('');
 
         overlay.innerHTML = [
-            '<div class="bg-white dark:bg-slate-800 dark:text-slate-100 rounded-xl shadow-2xl max-w-lg w-full p-6 my-8" role="dialog" aria-modal="true">',
+            '<div class="surface-overlay rounded-[14px] max-w-lg w-full p-6 my-8" role="dialog" aria-modal="true">',
             '<h3 class="text-lg font-bold mb-4">', escapeHtml(title), '</h3>',
             '<form id="fd-form">', inputs,
             '<div class="flex justify-end gap-2 mt-4">',
-            '<button type="button" data-role="cancel" class="px-4 py-2 rounded border dark:border-slate-600">Cancel</button>',
-            '<button type="submit" class="px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700">', escapeHtml(submitLabel), '</button>',
+            '<button type="button" data-role="cancel" class="min-h-[40px] px-4 rounded-[10px] border border-[color:var(--edge)] hover:bg-[color:var(--hairline)]">Cancel</button>',
+            '<button type="submit" class="min-h-[40px] px-4 rounded-[10px] bg-[color:var(--action-fill)] text-white font-medium hover:brightness-90">', escapeHtml(submitLabel), '</button>',
             '</div></form></div>'
         ].join('');
 
@@ -185,14 +185,14 @@ export function formDialog({ title, fields = [], submitLabel = 'Save' }) {
 export function secretDialog({ title, body = '', value, doneLabel = 'Done' }) {
     return new Promise((resolve) => {
         const overlay = document.createElement('div');
-        overlay.className = 'fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4';
+        overlay.className = 'fixed inset-0 z-[110] bg-black/60 flex items-center justify-center p-4';
         overlay.innerHTML = [
-            '<div class="bg-white dark:bg-slate-800 dark:text-slate-100 rounded-xl shadow-2xl max-w-lg w-full p-6" role="dialog" aria-modal="true">',
+            '<div class="surface-overlay rounded-[14px] max-w-lg w-full p-6" role="dialog" aria-modal="true">',
             '<h3 class="text-lg font-bold mb-2">', escapeHtml(title), '</h3>',
             '<p class="text-sm text-slate-600 dark:text-slate-300 mb-4">', escapeHtml(body), '</p>',
-            '<div class="flex gap-2 mb-4"><input data-role="value" readonly class="flex-1 min-w-0 p-2 border rounded font-mono text-xs dark:bg-slate-900 dark:border-slate-600" value="', escapeHtml(value), '">',
-            '<button type="button" data-role="copy" class="px-3 py-2 rounded bg-blue-600 text-white hover:bg-blue-700 text-sm">Copy</button></div>',
-            '<div class="flex justify-end"><button type="button" data-role="done" class="px-4 py-2 rounded border dark:border-slate-600">', escapeHtml(doneLabel), '</button></div>',
+            '<div class="flex gap-2 mb-4"><input data-role="value" readonly class="control flex-1 min-w-0 font-mono text-xs" value="', escapeHtml(value), '">',
+            '<button type="button" data-role="copy" class="min-h-[40px] px-4 rounded-[10px] bg-[color:var(--action-fill)] text-white font-medium hover:brightness-90 text-sm">Copy</button></div>',
+            '<div class="flex justify-end"><button type="button" data-role="done" class="min-h-[40px] px-4 rounded-[10px] border border-[color:var(--edge)] hover:bg-[color:var(--hairline)]">', escapeHtml(doneLabel), '</button></div>',
             '</div>'
         ].join('');
         const input = overlay.querySelector('[data-role="value"]');

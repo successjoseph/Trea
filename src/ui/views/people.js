@@ -137,8 +137,8 @@ function selfCard() {
             `Signed in as ${state.session?.email} · ${ROLE_LABELS[state.session?.role] ?? 'unknown role'}`)}
         <div class="flex flex-wrap gap-1.5">
             ${mine.length === 0
-                ? '<span class="text-sm text-slate-500 italic">Read-only - you can view but not change anything.</span>'
-                : mine.map((p) => `<span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-700">${escapeHtml(PERMISSIONS[p] ?? p)}</span>`).join('')}
+                ? '<span class="text-sm ink-3">Read-only - you can view but not change anything.</span>'
+                : mine.map((p) => `<span class="text-[11px] px-2 py-0.5 rounded bg-slate-500/15">${escapeHtml(PERMISSIONS[p] ?? p)}</span>`).join('')}
         </div>`);
 }
 

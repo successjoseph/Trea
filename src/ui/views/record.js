@@ -39,7 +39,7 @@ function rolloverNotice() {
     const latest = latestEntryMonth();
     const current = monthKey();
     if (!latest || current <= latest) return '';
-    return `<div class="rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 p-3 mb-5 text-xs text-blue-900 dark:text-blue-200">
+    return `<div class="rounded-[10px] bg-slate-500/10 p-3 mb-5 text-sm ink-2">
         <strong>Month rollover pending.</strong> The last entry on file is from ${escapeHtml(monthLabel(latest))}.
         Your next entry will automatically seal ${escapeHtml(monthLabel(latest))} at its true closing balance before it is applied.
     </div>`;

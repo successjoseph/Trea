@@ -48,7 +48,7 @@ export function openPalette() {
     const overlay = document.createElement('div');
     overlay.className = 'fixed inset-0 z-[120] bg-slate-900/50 backdrop-blur-sm flex items-start justify-center pt-[12vh] p-4';
     overlay.innerHTML = `
-        <div class="bg-white dark:bg-slate-800 dark:text-slate-100 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden" role="dialog" aria-modal="true" aria-label="Command palette">
+        <div class="surface-overlay rounded-[14px] w-full max-w-lg overflow-hidden" role="dialog" aria-modal="true" aria-label="Command palette">
             <input id="palette-input" class="w-full px-4 py-3 text-base outline-none bg-transparent border-b dark:border-slate-700"
                 placeholder="Type a command…" autocomplete="off" spellcheck="false">
             <ul id="palette-list" class="max-h-80 overflow-y-auto py-1"></ul>

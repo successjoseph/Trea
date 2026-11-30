@@ -21,7 +21,7 @@ const CONNECTION_STATUS = {
 /** The webhook link as a chip. Clicking it copies it. */
 function linkChip(url) {
     return `<button type="button" data-action="conn:copy" data-url="${escapeHtml(url)}" title="Click to copy"
-        class="inline-block max-w-full break-all text-left font-mono text-xs px-2 py-1 rounded-md bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-200 dark:border-blue-800 dark:hover:bg-blue-900/50">${escapeHtml(url)}</button>`;
+        class="inline-block max-w-full break-all text-left font-mono text-xs px-2 py-1 rounded-[6px] bg-slate-500/10 text-[color:var(--action-ink)] hover:bg-slate-500/20">${escapeHtml(url)}</button>`;
 }
 
 /** Steps with {link} replaced by the real link, or by plain words before one exists. */
@@ -81,7 +81,7 @@ function connectionCard(c) {
 
 function providerTile(p) {
     const isImport = p.status === 'import';
-    return `<div class="rounded-xl border border-slate-200 dark:border-slate-700 p-4 flex flex-col">
+    return `<div class="rounded-[10px] border border-[color:var(--hairline)] p-4 flex flex-col">
         <div class="flex items-start justify-between gap-2">
             <div>
                 <h4 class="font-semibold text-sm">${escapeHtml(p.name)}</h4>
@@ -110,7 +110,7 @@ function providerTile(p) {
 const scopeLabel = (id) => API_SCOPES.find((s) => s.id === id)?.label ?? id;
 
 function codeBlock(text) {
-    return `<pre class="mt-1 text-xs font-mono whitespace-pre-wrap break-all p-2 rounded-md bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">${escapeHtml(text)}</pre>`;
+    return `<pre class="mt-1 text-xs font-mono whitespace-pre-wrap break-all p-2 rounded-[6px] bg-slate-500/10">${escapeHtml(text)}</pre>`;
 }
 
 function keyRow(k) {

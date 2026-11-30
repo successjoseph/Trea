@@ -26,7 +26,7 @@ function niceBounds(values) {
 }
 
 function emptyState(message) {
-    return `<div class="h-full w-full flex items-center justify-center text-sm text-slate-400 italic">${escapeHtml(message)}</div>`;
+    return `<div class="h-full w-full flex items-center justify-center text-sm ink-3">${escapeHtml(message)}</div>`;
 }
 
 /**
@@ -54,7 +54,7 @@ export function balanceLineChart(series, { height = 220 } = {}) {
     const dots = series.map((p, i) => {
         const title = `${monthShortLabel(p.monthKey)}: ${fmt(p.closingMinor)}${p.sealed ? ' (sealed)' : ''}`;
         return `<circle cx="${x(i).toFixed(1)}" cy="${y(p.closingMinor).toFixed(1)}" r="3.5"
-            fill="${p.sealed ? '#2563eb' : 'var(--surface,#fff)'}" stroke="#2563eb" stroke-width="2">
+            fill="${p.sealed ? 'var(--action)' : 'var(--base)'}" stroke="var(--action)" stroke-width="2">
             <title>${escapeHtml(title)}</title></circle>`;
     }).join('');
 
@@ -66,12 +66,12 @@ export function balanceLineChart(series, { height = 220 } = {}) {
 
     return svg(W, H, `
         <defs><linearGradient id="balFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#2563eb" stop-opacity="0.28"/>
-            <stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>
+            <stop offset="0%" stop-color="var(--action)" stop-opacity="0.28"/>
+            <stop offset="100%" stop-color="var(--action)" stop-opacity="0"/>
         </linearGradient></defs>
         <path d="${area}" fill="url(#balFill)"/>
         ${zeroLine}
-        <path d="${line}" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="${line}" fill="none" stroke="var(--action)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
         ${dots}${labels}`, 'aria-label="Closing balance by month" style="overflow:visible"');
 }
 
@@ -145,7 +145,7 @@ export function categoryDonut(rows, { size = 200, centreLabel = 'Spend' } = {}) 
 }
 
 /** Tiny inline trend line for KPI tiles. */
-export function sparkline(values, { width = 120, height = 32, color = '#2563eb' } = {}) {
+export function sparkline(values, { width = 120, height = 32, color = 'var(--action)' } = {}) {
     if (!values || values.length < 2) return '';
     const { min, max } = niceBounds(values);
     const span = max - min || 1;
@@ -163,7 +163,7 @@ export function sparkline(values, { width = 120, height = 32, color = '#2563eb' 
 export function progressBar(ratio, { danger = 1, warn = 0.85 } = {}) {
     const clamped = Math.max(0, Math.min(1.25, ratio || 0));
     const colour = clamped >= danger ? 'bg-rose-500' : clamped >= warn ? 'bg-amber-500' : 'bg-emerald-500';
-    return `<div class="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+    return `<div class="h-2 w-full rounded-full bg-slate-500/15 overflow-hidden">
         <div class="h-full ${colour} transition-all duration-500" style="width:${Math.min(100, clamped * 100).toFixed(1)}%"></div>
     </div>`;
 }

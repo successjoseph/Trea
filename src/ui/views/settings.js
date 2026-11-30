@@ -83,17 +83,18 @@ function appearanceCard() {
         <div class="flex flex-wrap gap-2 items-center">
             ${['light', 'dark', 'system'].map((option) => `
                 <button data-action="theme:set" data-pref="${option}"
-                    class="px-4 py-2 rounded-lg text-sm font-semibold border transition
+                    aria-pressed="${String(pref === option)}"
+                    class="min-h-[40px] px-4 rounded-[10px] text-sm font-medium border transition-colors
                         ${pref === option
-                            ? 'bg-blue-600 text-white border-blue-600'
-                            : 'border-slate-300 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700'}">
+                            ? 'bg-[color:var(--action-fill)] text-white border-transparent'
+                            : 'border-[color:var(--edge)] hover:bg-[color:var(--hairline)]'}">
                     ${option[0].toUpperCase() + option.slice(1)}
                 </button>`).join('')}
             ${badge(`Currently ${state.ui.theme}`, 'info')}
         </div>
         <p class="text-xs text-slate-500 dark:text-slate-400 mt-3">
-            Press <kbd class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-700 font-mono text-[11px]">Ctrl</kbd> +
-            <kbd class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-700 font-mono text-[11px]">K</kbd> anywhere for the command palette.
+            Press <kbd class="px-1 py-0.5 rounded bg-slate-500/15 font-mono text-[11px]">Ctrl</kbd> +
+            <kbd class="px-1 py-0.5 rounded bg-slate-500/15 font-mono text-[11px]">K</kbd> anywhere for the command palette.
         </p>`);
 }
 
