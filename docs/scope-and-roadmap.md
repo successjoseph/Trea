@@ -12,13 +12,22 @@ Goal: the best treasury tool for Nigerian businesses.
 ## What Trea is not
 
 - Not a payment processor. Trea never holds, receives or moves money.
-- Not a controller. No approval limits, spending rules or blocking. Trea documents what happened; the business decides.
+- Not a controller of money. Trea never blocks, releases or moves a payment, and has no spending rules. It documents what happened; the business decides. One record-keeping check exists: an optional approval threshold holds a large Money Out entry out of the balance until a second person confirms it. It guards the record, not the payment.
 - Not an adviser. Trea applies the law as written and shows its working. It does not tell anyone what to do.
 - Not global. Nigeria first and only, until that changes.
 
 ## The one unavoidable minimum
 
 Trea stores personal financial data, so the NDPA applies to Trea itself. That means a privacy notice and terms of use, including "calculations, not tax advice". This covers running the product, not product scope.
+
+## Built today
+
+- Manual records (Dues, Money Out, Money In) with a correction window, month sealing, an audit trail and an optional approval threshold.
+- Members, dues and arrears; budgets and goals; runway and alerts.
+- Charts, month-end reports, reconciliation records, CSV import with preview, and exports (Excel, CSV, JSON, member statements).
+- Roles and permissions per organisation; sign-in with email, Google and Apple (Apple needs switching on in Firebase).
+- Payment connections for 15 providers, and statement import for four more.
+- Read-only API and MCP server with scoped keys (11 endpoints; see `API Guide.md`).
 
 ## Build order
 
@@ -69,7 +78,7 @@ Built on the ledger as each is needed.
 ### Alongside: connections
 
 - Webhooks built for 15 providers (Paystack, Flutterwave and Monnify ready; 12 more to check on first payments). Remita, Cowrywise, Kuda and BudPay use statement import. Account aggregation once CBN open banking is live. See `adr-webhooks-and-product-hub.md`.
-- Read-only API for VenThrive and M8ion, returning calculated figures.
+- Read-only API for VenThrive and M8ion, returning calculated figures. Built. Write access from outside is undecided (see `Unfinished Business.md`).
 
 ## Open questions
 
