@@ -202,6 +202,49 @@ export function tabs(view, items, current) {
     </div>`;
 }
 
+/**
+ * Page title with the current section as a switcher: "Planning / Budgets ▾".
+ * The section opens a menu on desktop and a sheet from the bottom on phones.
+ * Items go to `view/id` in the address, or run `action` with `data` when given
+ * (Record switches the kind of entry without changing the address).
+ * `[` and `]` step through the sections (wired in app.js).
+ */
+export function switchTitle(title, items, current, { view = '', subtitle = '', actions = '' } = {}) {
+    const index = Math.max(0, items.findIndex((i) => i.id === current));
+    const on = items[index] ?? items[0];
+    const attrs = (i) => {
+        if (i.action) {
+            const data = Object.entries(i.data ?? {}).map(([k, v]) => ` data-${escapeHtml(k)}="${escapeHtml(String(v))}"`).join('');
+            return `data-action="${escapeHtml(i.action)}"${data}`;
+        }
+        return `data-action="nav" data-target="${escapeHtml(view + '/' + i.id)}"`;
+    };
+    const chevron = '<svg viewBox="0 0 24 24" class="switch-chev" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    return `<div class="flex flex-wrap items-end justify-between gap-4 mb-8">
+        <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h2 class="switch-title">${escapeHtml(title)}<span class="sr-only">: ${escapeHtml(on?.label ?? '')}</span></h2>
+                <span class="switch-sep" aria-hidden="true">/</span>
+                <details class="switcher" data-menu data-switcher>
+                    <summary class="switch-btn" aria-label="${escapeHtml(`${on?.label ?? ''}, section ${index + 1} of ${items.length}. Change section`)}">
+                        <span>${escapeHtml(on?.label ?? '')}</span>${chevron}
+                    </summary>
+                    <div class="menu-pop surface-overlay switch-menu" role="menu" aria-label="${escapeHtml(title)} sections">
+                        <p class="switch-head">${escapeHtml(title)}</p>
+                        ${items.map((i) => `<button type="button" role="menuitem" class="switch-item" ${attrs(i)}${i.id === on?.id ? ' aria-current="true"' : ''}>
+                            <span>${escapeHtml(i.label)}</span>${i.count ? `<span class="switch-count">${escapeHtml(String(i.count))}</span>` : ''}
+                        </button>`).join('')}
+                        <p class="switch-hint"><kbd>[</kbd> and <kbd>]</kbd> to switch</p>
+                    </div>
+                </details>
+                <span class="switch-of" aria-hidden="true">${index + 1} of ${items.length}</span>
+            </div>
+            ${subtitle ? `<p class="ink-2 mt-1 max-w-[70ch]">${escapeHtml(subtitle)}</p>` : ''}
+        </div>
+        ${actions ? `<div class="flex gap-2 flex-wrap">${actions}</div>` : ''}
+    </div>`;
+}
+
 /** One Export button with a small menu. `first` adds items above the standard three. */
 export function exportMenu({ first = [], label = 'Export' } = {}) {
     const items = [

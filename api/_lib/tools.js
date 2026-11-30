@@ -40,6 +40,11 @@ export function orgData({ orgId = null, settings = {}, transactions = [], member
     };
 }
 
+/** Drop the cached figures for one org, after a write. */
+export function forgetOrg(orgId) {
+    cache.delete(orgId);
+}
+
 /** Everything the figures need for one org. Cached briefly per warm instance. */
 export async function loadOrg(orgId, nowMs = Date.now()) {
     const hit = cache.get(orgId);

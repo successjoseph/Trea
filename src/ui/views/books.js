@@ -8,7 +8,7 @@ import { escapeHtml } from '../../core/dom.js';
 import { fmt } from '../../core/money.js';
 import { monthLabel, monthKey, dayKey, fmtDateTime } from '../../core/time.js';
 import { can } from '../../core/rbac.js';
-import { pageTitle, button, statusDot, listRow, tabs, faint, emptyState, panel, factRow, INPUT_CLASS } from '../components.js';
+import { pageTitle, button, statusDot, listRow, switchTitle, faint, emptyState, panel, factRow, INPUT_CLASS } from '../components.js';
 import { chart, allJournals, fxValuation } from '../../features/books.js';
 import { currentIndex } from '../../features/periods.js';
 import { periodRows } from '../../calc/periods.js';
@@ -389,7 +389,7 @@ export function render() {
         accounts: accountsTab, journal: journalTab, trial: trialTab, months: monthsTab,
         statements: statementsTab, currencies: currenciesTab, assets: assetsTab, loans: loansTab
     }[tab]();
-    return `${pageTitle('Books', '', actions)}${tabs('books', TABS, tab)}${body}`;
+    return `${switchTitle('Books', TABS, tab, { view: 'books', actions })}${body}`;
 }
 
 export const view = { id: 'books', label: 'Books', render };

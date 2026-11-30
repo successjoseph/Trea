@@ -24,6 +24,10 @@ export const state = {
     reconciliations: [],
     connections: [],
     apiKeys: [],
+    appGrants: [],
+    appRequests: [],
+    /** The signed-in person's passkeys; null until loaded. */
+    passkeys: null,
     periods: [],
     journals: [],
     accounts: [],

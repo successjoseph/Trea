@@ -12,7 +12,7 @@ import { monthOverMonth } from '../../features/analytics.js';
 import { groupByCategory } from '../../data/ledger.js';
 import { balanceLineChart, inOutBarChart } from '../charts.js';
 import { chartSwitch, currentChartMode } from './overview.js';
-import { pageTitle, button, statusDot, listRow, tabs, exportMenu, statementBlock, factRow, INPUT_CLASS, emptyState } from '../components.js';
+import { pageTitle, button, statusDot, listRow, switchTitle, exportMenu, statementBlock, factRow, INPUT_CLASS, emptyState } from '../components.js';
 import { profitAndLoss, balanceSheet, cashFlow } from '../../calc/financials.js';
 import { allJournals, chart } from '../../features/books.js';
 
@@ -251,14 +251,13 @@ export function render() {
     }[tab];
     const body = { financials: financialsTab, 'month-end': monthEndTab, charts: chartsTab, reconciliation: reconciliationTab, data: dataTab }[tab]();
     return `
-        ${pageTitle('Reports', '', actions)}
-        ${tabs('reports', [
+        ${switchTitle('Reports', [
             { id: 'financials', label: 'Financials' },
             { id: 'month-end', label: 'Month end' },
             { id: 'charts', label: 'Charts' },
             { id: 'reconciliation', label: 'Reconcile' },
-            { id: 'data', label: 'Import/Export' }
-        ], tab)}
+            { id: 'data', label: 'Import and export' }
+        ], tab, { view: 'reports', actions })}
         ${body}`;
 }
 

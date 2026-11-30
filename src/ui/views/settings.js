@@ -1,6 +1,7 @@
 /**
  * The Settings window. It opens over the current page (?settings=section) with
- * four sections: Organisation, Controls, Connections and App keys.
+ * sections: Organisation, Controls, Connections, App keys, Connected apps
+ * (owner) and Passkeys.
  *
  * Each form section has one Save, active only once something has changed.
  * A live line under each control says what the value means in practice.
@@ -8,15 +9,18 @@
 import { state } from '../../core/state.js';
 import { escapeHtml } from '../../core/dom.js';
 import { fmt, toMajor, toMinor } from '../../core/money.js';
-import { can } from '../../core/rbac.js';
+import { can, isOwner } from '../../core/rbac.js';
 import { DEFAULT_SETTINGS } from '../../features/records.js';
 import { renderConnectionsSection, renderKeysSection } from './connections.js';
+import { renderPasskeysSection, renderAppsSection } from './apps.js';
 
 export const SECTIONS = [
     { id: 'organisation', label: 'Organisation' },
     { id: 'controls', label: 'Controls' },
     { id: 'connections', label: 'Connections', perm: 'settings.manage' },
-    { id: 'keys', label: 'App keys', perm: 'settings.manage' }
+    { id: 'keys', label: 'App keys', perm: 'settings.manage' },
+    { id: 'apps', label: 'Connected apps', owner: true },
+    { id: 'passkeys', label: 'Passkeys' }
 ];
 
 export const CURRENCIES = [
@@ -28,7 +32,7 @@ export const CURRENCIES = [
     { code: 'KES', symbol: 'KSh', locale: 'en-KE', label: 'KES, Kenyan shilling' }
 ];
 
-export const visibleSections = () => SECTIONS.filter((s) => !s.perm || can(s.perm));
+export const visibleSections = () => SECTIONS.filter((s) => (!s.perm || can(s.perm)) && (!s.owner || isOwner()));
 
 export function sectionOrDefault(id) {
     return visibleSections().find((s) => s.id === id)?.id ?? 'organisation';
@@ -54,9 +58,9 @@ export function liveLine(id, value) {
     const n = Number(value);
     switch (id) {
         case 'set-window':
-            return Number.isFinite(n) && n >= 5 && n <= 300
+            return Number.isFinite(n) && n >= 60 && n <= 300
                 ? `Entries can be fixed for ${n} seconds, then they count and are locked.`
-                : 'Between 5 and 300 seconds.';
+                : 'Between 60 and 300 seconds.';
         case 'set-threshold': {
             const minor = Math.abs(toMinor(value) || 0);
             return minor
@@ -96,13 +100,13 @@ function organisationSection(org, readOnly) {
 }
 
 function controlsSection(org, readOnly) {
-    const seconds = Math.round((org.correctionWindowMs ?? 30000) / 1000);
+    const seconds = Math.round((Math.max(org.correctionWindowMs ?? 60000, 60000)) / 1000);
     const threshold = String(toMajor(org.approvalThresholdMinor ?? 0));
     const idle = Math.round((org.idleTimeoutMs ?? 1800000) / 60000);
     const backfill = org.autoSnapshotOnOpen === false ? 'off' : 'on';
     return `
         <h3 class="text-lg font-semibold mb-6">Controls</h3>
-        ${row('Correction window (seconds)', inputHtml('set-window', String(seconds), { type: 'number', attrs: 'min="5" max="300"', disabled: readOnly }), escapeHtml(liveLine('set-window', seconds)), 'set-window')}
+        ${row('Correction window (seconds)', inputHtml('set-window', String(seconds), { type: 'number', attrs: 'min="60" max="300"', disabled: readOnly }), escapeHtml(liveLine('set-window', seconds)), 'set-window')}
         ${row('Approval threshold', inputHtml('set-threshold', threshold, { type: 'number', attrs: 'min="0" step="0.01"', disabled: readOnly }), escapeHtml(liveLine('set-threshold', threshold)), 'set-threshold')}
         ${row('Idle sign-out (minutes)', inputHtml('set-idle', String(idle), { type: 'number', attrs: 'min="1" max="240"', disabled: readOnly }), escapeHtml(liveLine('set-idle', idle)), 'set-idle')}
         ${row('Seal missed months when the app opens', `<select id="set-backfill" class="control w-full max-w-[360px]" aria-describedby="set-backfill-help" ${readOnly ? 'disabled' : ''}>
@@ -131,7 +135,9 @@ export function renderWindow(section, { phoneList = false } = {}) {
         organisation: () => organisationSection(org, readOnly),
         controls: () => controlsSection(org, readOnly),
         connections: renderConnectionsSection,
-        keys: renderKeysSection
+        keys: renderKeysSection,
+        apps: renderAppsSection,
+        passkeys: renderPasskeysSection
     }[current]();
 
     const foot = isForm

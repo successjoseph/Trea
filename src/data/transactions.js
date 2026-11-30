@@ -31,14 +31,14 @@ export const DEFAULT_CATEGORIES = [
     'Equipment', 'Fees', 'Welfare', 'Other'
 ];
 
-/** Correction window length, org-configurable, defaulting to the 30s you asked for. */
+/** Correction window length, org-configurable: at least 1 minute, at most 5. */
 export function correctionWindowMs() {
     const configured = Number(state.org?.correctionWindowMs);
     // Clamped: long enough to fix a typo, short enough that the ledger is not
     // perpetually "maybe". Anything over five minutes stops being a correction
     // and starts being an editable ledger.
-    if (Number.isFinite(configured)) return Math.min(Math.max(configured, 5000), 300000);
-    return 30000;
+    if (Number.isFinite(configured)) return Math.min(Math.max(configured, 60000), 300000);
+    return 60000;
 }
 
 export function approvalThresholdMinor() {
@@ -207,7 +207,7 @@ export async function correctTransaction(id, patch) {
     if (!tx) throw new ValidationError('That transaction no longer exists.');
 
     if (!isCorrectable(tx)) {
-        throw new ValidationError('The 30-second correction window has closed. Post a reversing entry instead.');
+        throw new ValidationError('The correction window has closed. Post a reversing entry instead.');
     }
     const ownEntry = tx.createdBy === state.session.email;
     if (!can(ownEntry ? 'tx.correct' : 'tx.correct.any')) {

@@ -139,7 +139,10 @@ export function subscribeAll(orgId) {
         // Denied for anyone without settings.manage; onListenerError treats
         // that as expected.
         ['connections', paths.connections, EVENTS.CONNECTIONS_CHANGED],
-        ['apiKeys', paths.apiKeys, EVENTS.API_KEYS_CHANGED]
+        ['apiKeys', paths.apiKeys, EVENTS.API_KEYS_CHANGED],
+        // Apps the owner approved, and what they are waiting on. Owner only.
+        ['appGrants', paths.appGrants, EVENTS.APPS_CHANGED],
+        ['appRequests', paths.appRequests, EVENTS.APPS_CHANGED]
     ]) {
         track(onSnapshot(collection(db, pathFn(orgId)), (snap) => {
             state[key] = docsOf(snap);

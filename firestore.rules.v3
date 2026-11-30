@@ -288,6 +288,19 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      // --------------------------------------------------------- connected apps
+      // Apps the owner approved (api/oauth), and the sensitive steps they are
+      // waiting on. Written only by the server; tokens live in top-level
+      // app_tokens, which no client can reach.
+      match /app_grants/{grantId} {
+        allow read: if isOwner(org);
+        allow write: if false;
+      }
+      match /app_requests/{requestId} {
+        allow read: if isOwner(org);
+        allow write: if false;
+      }
+
       // ---------------------------------------------------------------- roles
       //
       // Keyed by uid. Created only by org creation (first owner) or by a

@@ -7,7 +7,7 @@ import { escapeHtml } from '../../core/dom.js';
 import { fmt } from '../../core/money.js';
 import { monthLabel, monthKey } from '../../core/time.js';
 import { can } from '../../core/rbac.js';
-import { pageTitle, button, statusDot, listRow, tabs, faint, emptyState, panel, factRow, statementBlock, unverifiedNote, INPUT_CLASS } from '../components.js';
+import { pageTitle, button, statusDot, listRow, switchTitle, faint, emptyState, panel, factRow, statementBlock, unverifiedNote, INPUT_CLASS } from '../components.js';
 import { countedEntries, chart, allJournals } from '../../features/books.js';
 import { stateOf } from '../../features/periods.js';
 import { vatReturn, whtSchedule, companyTax, monthBounds } from '../../calc/tax/engine.js';
@@ -220,7 +220,7 @@ export function render() {
     const tab = currentTab();
     const body = { vat: vatTab, wht: whtTab, paye: payeTab, company: companyTab, filing: filingTab, rules: rulesTab }[tab]();
     const actions = can('tax.manage') ? button('Tax profile', { action: 'tax:profile', tone: 'ghost' }) : '';
-    return `${pageTitle('Tax', '', actions)}${unverifiedNote()}${tabs('tax', TABS, tab)}${body}`;
+    return `${switchTitle('Tax', TABS, tab, { view: 'tax', actions })}${unverifiedNote()}${body}`;
 }
 
 export const view = { id: 'tax', label: 'Tax', render };

@@ -11,7 +11,7 @@ import {
     getAuth, onAuthStateChanged, GoogleAuthProvider, OAuthProvider, signInWithPopup, signOut,
     setPersistence, browserSessionPersistence, reauthenticateWithPopup,
     createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification,
-    sendPasswordResetEmail, reload
+    sendPasswordResetEmail, reload, EmailAuthProvider, reauthenticateWithCredential
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-auth.js";
 import {
     initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
@@ -46,7 +46,7 @@ export {
     onAuthStateChanged, GoogleAuthProvider, OAuthProvider, signInWithPopup, signOut,
     setPersistence, browserSessionPersistence, reauthenticateWithPopup,
     createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification,
-    sendPasswordResetEmail, reload,
+    sendPasswordResetEmail, reload, EmailAuthProvider, reauthenticateWithCredential,
     doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
     collection, collectionGroup, query, where, orderBy, limit, startAfter,
     onSnapshot, serverTimestamp, runTransaction, writeBatch, increment,
@@ -77,6 +77,8 @@ export const paths = {
     settings: (org) => `orgs/${org}/meta/settings`,
     connections: (org) => `orgs/${org}/connections`,
     apiKeys: (org) => `orgs/${org}/api_keys`,
+    appGrants: (org) => `orgs/${org}/app_grants`,
+    appRequests: (org) => `orgs/${org}/app_requests`,
     periods: (org) => `orgs/${org}/periods`,
     journals: (org) => `orgs/${org}/journals`,
     accounts: (org) => `orgs/${org}/accounts`,

@@ -242,7 +242,7 @@ export const DEFAULT_SETTINGS = {
     currencySymbol: '₦',
     currencyCode: 'NGN',
     locale: 'en-NG',
-    correctionWindowMs: 30000,
+    correctionWindowMs: 60000,
     approvalThresholdMinor: 0,
     autoSnapshotOnOpen: true,
     idleTimeoutMs: 1800000,
@@ -260,8 +260,8 @@ export async function saveSettings(patchValues) {
     if (patchValues.locale !== undefined) update.locale = String(patchValues.locale).trim().slice(0, 12);
     if (patchValues.correctionWindowSeconds !== undefined) {
         const seconds = Number(patchValues.correctionWindowSeconds);
-        if (!Number.isFinite(seconds) || seconds < 5 || seconds > 300) {
-            throw new ValidationError('The correction window must be between 5 and 300 seconds.');
+        if (!Number.isFinite(seconds) || seconds < 60 || seconds > 300) {
+            throw new ValidationError('The correction window must be between 60 and 300 seconds (1 to 5 minutes).');
         }
         update.correctionWindowMs = Math.round(seconds * 1000);
     }

@@ -16,7 +16,7 @@ import { effectiveStatus, effectiveMs, STATUS } from '../../data/ledger.js';
 import { latestEntryMonth } from '../../features/snapshots.js';
 import { windowSeconds } from '../../features/pending.js';
 import { knownCategories } from '../../features/search.js';
-import { pageTitle, field, input, select, statusDot } from '../components.js';
+import { pageTitle, field, input, select, statusDot, switchTitle } from '../components.js';
 import { vatOn, whtTypes } from '../../calc/tax/engine.js';
 
 const TYPES = [
@@ -190,13 +190,6 @@ export function wireRecordForm() {
 
 /* --------------------------------------------------------------- View */
 
-function typeSwitch() {
-    return `<div class="inline-flex p-0.5 rounded-[10px] bg-slate-500/10 mb-8 max-w-full overflow-x-auto" role="group" aria-label="Kind of entry">
-        ${TYPES.map((t) => `<button type="button" data-action="record:type" data-type="${t.id}" aria-pressed="${String(currentType === t.id)}"
-            class="min-h-[40px] px-4 rounded-[8px] text-[15px] font-medium whitespace-nowrap transition-colors ${currentType === t.id ? 'bg-[color:var(--action-fill)] text-white shadow-sm' : 'ink-3 hover:text-[color:var(--ink)]'}">${t.label}</button>`).join('')}
-    </div>`;
-}
-
 function recentEntries() {
     const mine = state.transactions
         .filter((tx) => tx.createdBy === state.session?.email)
@@ -278,8 +271,7 @@ export function render() {
     const extraFields = type === 'credit' ? '' : taxAndCurrencyFields(type);
 
     return `
-        ${pageTitle('Record an entry')}
-        ${typeSwitch()}
+        ${switchTitle('Record', TYPES.map((t) => ({ id: t.id, label: t.label, action: 'record:type', data: { type: t.id } })), currentType)}
         <form class="max-w-[640px]" aria-label="${escapeHtml(typeOf(type).label)}">
             ${amountField}
             ${memberField}${sourceField}${categoryField}

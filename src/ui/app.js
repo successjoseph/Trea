@@ -50,6 +50,7 @@ import * as taxView from './views/tax.js';
 import * as payrollView from './views/payroll.js';
 import * as invoicesView from './views/invoices.js';
 import { registerBooksActions } from './booksActions.js';
+import { registerAppsActions } from './appsActions.js';
 import { createConnection, saveConnectionKeys, removeConnection, generateSecret } from '../features/connections.js';
 import { createApiKey, revokeApiKey } from '../features/apiKeys.js';
 import { API_SCOPES } from '../../shared/apiScopes.js';
@@ -126,6 +127,12 @@ function applyView(target) {
     }
     state.ui.view = requested.id;
     state.ui.sub = requested.id === id ? sub : null;
+    // Each page with sections reopens on the section last used on this device.
+    const subKey = 'trea:section:' + requested.id;
+    try {
+        if (state.ui.sub) localStorage.setItem(subKey, state.ui.sub);
+        else if (requested.id !== 'members' && requested.id !== 'ledger') state.ui.sub = localStorage.getItem(subKey) || null;
+    } catch { /* storage blocked: start on the first section */ }
     renderCurrentView();
     emit(EVENTS.VIEW_CHANGED, requested.id);
     setDrawer(false);
@@ -540,6 +547,7 @@ async function run(fn) {
 
 function registerActions() {
     registerBooksActions({ openPanel, closePanel, run, renderCurrentView });
+    registerAppsActions({ openPanel, closePanel, run });
     onAction('nav', ({ target }) => navigate(target));
     onAction('signout', () => run(async () => {
         if (state.session?.demo) return location.reload();
@@ -1067,7 +1075,7 @@ function registerActions() {
     onAction('record:type', ({ type }) => {
         recordView.setType(type);
         renderCurrentView();
-        $(`[data-action="record:type"][data-type="${type}"]`)?.focus();
+        $('[data-switcher] .switch-btn')?.focus();
     });
     onAction('record:add-member', () => run(async () => {
         const values = await formDialog({
@@ -1478,7 +1486,8 @@ export function bootUi() {
         EVENTS.TX_CHANGED, EVENTS.MEMBERS_CHANGED, EVENTS.SNAPSHOTS_CHANGED,
         EVENTS.ROLES_CHANGED, EVENTS.BUDGETS_CHANGED, EVENTS.GOALS_CHANGED,
         EVENTS.RECURRING_CHANGED, EVENTS.RECONCILE_CHANGED, EVENTS.SETTINGS_CHANGED,
-        EVENTS.CONNECTIONS_CHANGED, EVENTS.API_KEYS_CHANGED, EVENTS.BOOKS_CHANGED
+        EVENTS.CONNECTIONS_CHANGED, EVENTS.API_KEYS_CHANGED, EVENTS.BOOKS_CHANGED,
+        EVENTS.APPS_CHANGED, EVENTS.PASSKEYS_CHANGED
     ]) {
         on(event, rerender);
     }
@@ -1529,6 +1538,26 @@ function wireListControls() {
         for (const menu of document.querySelectorAll('details[data-menu][open]')) {
             if (!menu.contains(event.target) || event.target.closest('[role="menuitem"]')) menu.removeAttribute('open');
         }
+    });
+    // Title switcher: [ and ] step through sections; arrows move inside the open menu.
+    document.addEventListener('keydown', (event) => {
+        const switcher = document.querySelector('[data-switcher]');
+        if (!switcher || event.ctrlKey || event.metaKey || event.altKey) return;
+        const items = [...switcher.querySelectorAll('.switch-item')];
+        if (switcher.open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+            event.preventDefault();
+            const at = items.indexOf(document.activeElement);
+            const next = event.key === 'ArrowDown' ? (at + 1) % items.length : (at - 1 + items.length) % items.length;
+            items[at === -1 ? 0 : next]?.focus();
+            return;
+        }
+        if (event.key !== '[' && event.key !== ']') return;
+        if (event.target.closest?.('input, textarea, select, [contenteditable="true"]') || $('#panel-dialog')) return;
+        const at = items.findIndex((i) => i.getAttribute('aria-current') === 'true');
+        const next = items[at + (event.key === ']' ? 1 : -1)];
+        if (!next) return;
+        event.preventDefault();
+        next.click();
     });
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;

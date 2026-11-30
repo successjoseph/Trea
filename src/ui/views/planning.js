@@ -11,7 +11,7 @@ import { monthLabel, monthKey } from '../../core/time.js';
 import { can } from '../../core/rbac.js';
 import { budgetUtilisation, goalProgress } from '../../features/analytics.js';
 import { dueRecurring } from '../../features/records.js';
-import { pageTitle, button, statusDot, listRow, showToggle, tabs, factRow, INPUT_CLASS, emptyState } from '../components.js';
+import { pageTitle, button, statusDot, listRow, showToggle, switchTitle, factRow, INPUT_CLASS, emptyState } from '../components.js';
 import { forecast, daysCashOnHand, compareForecasts } from '../../calc/forecast.js';
 import { countedEntries } from '../../features/books.js';
 import { dayKey } from '../../core/time.js';
@@ -213,13 +213,12 @@ export function render() {
     }[tab];
     const body = { budgets: budgetsTab, goals: goalsTab, recurring: recurringTab, forecast: forecastTab }[tab]();
     return `
-        ${pageTitle('Planning', '', newButton)}
-        ${tabs('planning', [
-            { id: 'budgets', label: 'Budgets' },
-            { id: 'goals', label: 'Goals' },
-            { id: 'recurring', label: 'Recurring', count: dueRecurring().length || '' },
+        ${switchTitle('Planning', [
+            { id: 'budgets', label: 'Budgets', count: (state.budgets ?? []).length || '' },
+            { id: 'goals', label: 'Goals', count: (state.goals ?? []).length || '' },
+            { id: 'recurring', label: 'Recurring', count: dueRecurring().length ? `${dueRecurring().length} due` : '' },
             { id: 'forecast', label: 'Forecast' }
-        ], tab)}
+        ], tab, { view: 'planning', actions: newButton })}
         ${body}`;
 }
 

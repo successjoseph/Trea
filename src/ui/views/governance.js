@@ -14,7 +14,7 @@ import { effectiveStatus, STATUS } from '../../data/ledger.js';
 import { integrityReport } from '../../features/analytics.js';
 import { approvalThresholdMinor } from '../../data/transactions.js';
 import { providerById } from '../../../shared/providers.js';
-import { pageTitle, button, statusDot, listRow, tabs, exportMenu, select, emptyState } from '../components.js';
+import { pageTitle, button, statusDot, listRow, switchTitle, exportMenu, select, emptyState } from '../components.js';
 
 /** Server entries are written as 'connection:{provider}'. Show the provider's name. */
 function actorLabel(actor) {
@@ -217,8 +217,7 @@ export function render() {
     ];
     const body = { approvals: approvalsTab, audit: auditTab, health: healthTab }[tab]();
     return `
-        ${pageTitle('Governance', '', actions)}
-        ${tabs('governance', items, tab)}
+        ${switchTitle('Governance', items, tab, { view: 'governance', actions })}
         ${body}`;
 }
 

@@ -23,6 +23,30 @@ export async function caller(request) {
     }
 }
 
+/** How long a fresh password sign-in counts as "just entered" for sensitive steps. */
+export const RECENT_SIGN_IN_MS = 5 * 60 * 1000;
+
+/** The caller signed in (typed their password, or used their sign-in provider) in the last 5 minutes. */
+export function requireRecentSignIn(user) {
+    const at = Number(user.auth_time) * 1000;
+    if (!Number.isFinite(at) || Date.now() - at > RECENT_SIGN_IN_MS) {
+        throw new HttpError(401, 'Enter your password again to continue.');
+    }
+}
+
+function checkOrgId(orgId) {
+    if (typeof orgId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(orgId)) throw new HttpError(400, 'Unknown organisation.');
+}
+
+/** Only the owner. Returns the role document. */
+export async function requireOwner(orgId, user, what = 'do that') {
+    checkOrgId(orgId);
+    const snap = await db().collection('orgs').doc(orgId).collection('roles').doc(user.uid).get();
+    const role = snap.exists ? snap.data() : null;
+    if (!role || role.status === 'suspended' || role.role !== 'owner') throw new HttpError(403, `Only the owner can ${what}.`);
+    return role;
+}
+
 /** Same rule as firestore.rules: role matrix, plus grants, minus denies. Returns the role. */
 export async function requireManage(orgId, user, what = 'manage connections') {
     if (typeof orgId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(orgId)) throw new HttpError(400, 'Unknown organisation.');

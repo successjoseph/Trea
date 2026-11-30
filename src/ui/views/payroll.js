@@ -8,7 +8,7 @@ import { escapeHtml } from '../../core/dom.js';
 import { fmt } from '../../core/money.js';
 import { monthLabel } from '../../core/time.js';
 import { can } from '../../core/rbac.js';
-import { pageTitle, button, statusDot, listRow, tabs, faint, emptyState, panel, factRow, unverifiedNote } from '../components.js';
+import { pageTitle, button, statusDot, listRow, switchTitle, faint, emptyState, panel, factRow, unverifiedNote } from '../components.js';
 
 const TABS = [{ id: 'people', label: 'People' }, { id: 'runs', label: 'Runs' }];
 
@@ -98,7 +98,7 @@ export function render() {
         ? (tab === 'people' ? button('Add person', { action: 'payroll:person-new' })
             : button('Start a run', { action: 'payroll:run-new' }))
         : '';
-    return `${pageTitle('Payroll', '', actions)}${unverifiedNote('PAYE uses rates from published summaries that have not been checked against the official text. Check before you pay. These are calculations, not tax advice.')}${tabs('payroll', TABS, tab)}${tab === 'people' ? peopleTab() : runsTab()}`;
+    return `${switchTitle('Payroll', TABS, tab, { view: 'payroll', actions })}${unverifiedNote('PAYE uses rates from published summaries that have not been checked against the official text. Check before you pay. These are calculations, not tax advice.')}${tab === 'people' ? peopleTab() : runsTab()}`;
 }
 
 export const view = { id: 'payroll', label: 'Payroll', render };
