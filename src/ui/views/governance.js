@@ -14,7 +14,7 @@ import { effectiveStatus, STATUS } from '../../data/ledger.js';
 import { integrityReport } from '../../features/analytics.js';
 import { approvalThresholdMinor } from '../../data/transactions.js';
 import { providerById } from '../../../shared/providers.js';
-import { pageTitle, button, statusDot, listRow, tabs, exportMenu, select } from '../components.js';
+import { pageTitle, button, statusDot, listRow, tabs, exportMenu, select, emptyState } from '../components.js';
 
 /** Server entries are written as 'connection:{provider}'. Show the provider's name. */
 function actorLabel(actor) {
@@ -22,10 +22,7 @@ function actorLabel(actor) {
     return id ? (providerById(id)?.name ?? id) + ' connection' : actor;
 }
 
-function emptyLine(text, action = '') {
-    return `<div class="hairline-t hairline-b py-4 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-[13px] ink-3">${escapeHtml(text)}</p>${action}</div>`;
-}
+const emptyLine = (text, action = '') => emptyState(text, action);
 
 const held = () => state.transactions.filter((tx) => effectiveStatus(tx) === STATUS.HELD);
 

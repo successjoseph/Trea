@@ -52,6 +52,7 @@ const Field = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>
 
 function SignInPanel({ router }: { router: Router }) {
     const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+    const [showPassword, setShowPassword] = useState(false);
     const nameRef = useRef<HTMLInputElement>(null);
     const emailRef = useRef<HTMLInputElement>(null);
     const passwordRef = useRef<HTMLInputElement>(null);
@@ -76,14 +77,31 @@ function SignInPanel({ router }: { router: Router }) {
                     <Field ref={nameRef} type="text" autoComplete="name" maxLength={80} placeholder="Your name" />
                 )}
                 <Field ref={emailRef} type="email" autoComplete="email" required placeholder="Email address" />
-                <Field
-                    ref={passwordRef}
-                    type="password"
-                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                    required
-                    minLength={10}
-                    placeholder="Password"
-                />
+                <div className="relative">
+                    <input
+                        ref={passwordRef}
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                        required
+                        minLength={10}
+                        placeholder="Password"
+                        className="control pr-12"
+                    />
+                    <button
+                        type="button"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-pressed={showPassword}
+                        title={showPassword ? 'Hide password' : 'Show password'}
+                        onClick={() => setShowPassword((v) => !v)}
+                        className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 grid place-items-center rounded-[8px] ink-3 hover:text-[color:var(--ink)]"
+                    >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                            <circle cx="12" cy="12" r="3" />
+                            {showPassword && <path d="M4 4l16 16" />}
+                        </svg>
+                    </button>
+                </div>
                 <button
                     type="submit"
                     disabled={router.busy}

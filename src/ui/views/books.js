@@ -300,7 +300,7 @@ function assetsTab() {
     const mk = monthKey();
     const list = (state.assets ?? []).filter((a) => !a.archived);
     if (!list.length) return faint('Equipment, vehicles and other things that last more than a year. Their cost is spread over their life as depreciation.')
-        + emptyState('No assets yet.', can('asset.manage') ? button('Add asset', { action: 'books:asset-new' }) : '');
+        + emptyState('No assets yet.');
     const total = list.reduce((s, a) => s + bookValueAt(a, mk), 0);
     return `<p class="text-[13px] ink-3 mb-4">${list.length} assets · book value ${escapeHtml(fmt(total))}</p>
         <ul class="hairline-b">${list.map((a) => listRow({
@@ -340,7 +340,7 @@ export function renderAssetDialog(id) {
 function loansTab() {
     const list = state.loans ?? [];
     if (!list.length) return faint('Money borrowed or lent, with its repayment schedule. Each payment you record splits into principal and interest.')
-        + emptyState('No loans yet.', can('loan.manage') ? button('Add loan', { action: 'books:loan-new' }) : '');
+        + emptyState('No loans yet.');
     const today = dayKey();
     return `<ul class="hairline-b">${list.map((l) => {
         const s = loanSummary(l, today);
@@ -382,8 +382,8 @@ export function render() {
         accounts: can('journal.post') ? button('Add account', { action: 'books:account-new', tone: 'ghost' }) : '',
         journal: can('journal.post') ? button('Post a journal', { action: 'books:journal-new' }) : '',
         currencies: can('journal.post') ? button('Add rate', { action: 'books:rate-new' }) : '',
-        assets: can('asset.manage') && (state.assets ?? []).length ? button('Add asset', { action: 'books:asset-new' }) : '',
-        loans: can('loan.manage') && (state.loans ?? []).length ? button('Add loan', { action: 'books:loan-new' }) : ''
+        assets: can('asset.manage') ? button('Add asset', { action: 'books:asset-new' }) : '',
+        loans: can('loan.manage') ? button('Add loan', { action: 'books:loan-new' }) : ''
     }[tab] ?? '';
     const body = {
         accounts: accountsTab, journal: journalTab, trial: trialTab, months: monthsTab,

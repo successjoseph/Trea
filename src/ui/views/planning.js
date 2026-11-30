@@ -11,7 +11,7 @@ import { monthLabel, monthKey } from '../../core/time.js';
 import { can } from '../../core/rbac.js';
 import { budgetUtilisation, goalProgress } from '../../features/analytics.js';
 import { dueRecurring } from '../../features/records.js';
-import { pageTitle, button, statusDot, listRow, showToggle, tabs, factRow, INPUT_CLASS } from '../components.js';
+import { pageTitle, button, statusDot, listRow, showToggle, tabs, factRow, INPUT_CLASS, emptyState } from '../components.js';
 import { forecast, daysCashOnHand, compareForecasts } from '../../calc/forecast.js';
 import { countedEntries } from '../../features/books.js';
 import { dayKey } from '../../core/time.js';
@@ -85,10 +85,7 @@ function bar(ratio, tone) {
         <span class="block h-full ${colour}" style="width:${width.toFixed(1)}%"></span></span>`;
 }
 
-function emptyLine(text, action) {
-    return `<div class="hairline-t hairline-b py-4 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-[13px] ink-3">${escapeHtml(text)}</p>${action}</div>`;
-}
+const emptyLine = (text, action = '') => emptyState(text, action);
 
 const ordinal = (n) => {
     const s = ['th', 'st', 'nd', 'rd'];
@@ -101,7 +98,7 @@ const ordinal = (n) => {
 function budgetsTab() {
     const budgets = budgetUtilisation();
     const manage = can('budget.manage');
-    if (!budgets.length) return emptyLine('No budgets yet.', manage ? button('New budget', { action: 'budget:new', size: 'sm' }) : '');
+    if (!budgets.length) return emptyLine('No budgets yet.');
 
     const rows = budgets.map((b) => {
         const tone = b.breached ? 'bad' : b.ratio >= 0.85 ? 'warn' : 'ok';
@@ -157,7 +154,7 @@ function goalsTab() {
             ? `<ul class="hairline-b mt-6">${archived.map((g) => goalRow(g, true)).join('')}</ul>${showToggle('Hide archived', 'goal:archived')}`
             : showToggle(`Show ${archived.length} archived`, 'goal:archived'))
         : '';
-    if (!goals.length) return emptyLine('No goals yet.', manage ? button('New goal', { action: 'goal:new', size: 'sm' }) : '') + tail;
+    if (!goals.length) return emptyLine('No goals yet.') + tail;
     return `<ul class="hairline-b">${goals.map((g) => goalRow(g)).join('')}</ul>${tail}`;
 }
 
@@ -166,7 +163,7 @@ function goalsTab() {
 function recurringTab() {
     const list = state.recurring ?? [];
     const manage = can('recurring.manage');
-    if (!list.length) return emptyLine('Nothing recurring yet.', manage ? button('New recurring', { action: 'recurring:new', size: 'sm' }) : '');
+    if (!list.length) return emptyLine('Nothing recurring yet.');
 
     const due = dueRecurring();
     const dueIds = new Set(due.map((r) => r.id));

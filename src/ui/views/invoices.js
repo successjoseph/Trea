@@ -19,7 +19,7 @@ export function render() {
     const open = list.filter((i) => ['issued'].includes(i.status));
     const owed = open.reduce((s, i) => s + (i.totals?.totalMinor ?? 0) - (i.payments ?? []).reduce((p, x) => p + x.receivedMinor + x.whtMinor, 0), 0);
     const overdue = open.filter((i) => invoiceState(i, today) === 'overdue').length;
-    const actions = can('invoice.manage') && list.length ? button('New invoice', { action: 'invoice:new' }) : '';
+    const actions = can('invoice.manage') ? button('New invoice', { action: 'invoice:new' }) : '';
     const summary = list.length
         ? `<p class="text-[13px] ink-3 mb-6">${list.length} invoices · ${escapeHtml(fmt(owed))} owed${overdue ? ` · <span class="text-amber-700 dark:text-amber-400">${overdue} overdue</span>` : ''}</p>`
         : '';
@@ -33,7 +33,7 @@ export function render() {
         });
     }).join('')}</ul>`
         : faint('Bill customers with VAT worked out, then record their payment when it arrives. Issuing an invoice counts the sale and the VAT.')
-          + emptyState('No invoices yet.', can('invoice.manage') ? button('New invoice', { action: 'invoice:new' }) : '');
+          + emptyState('No invoices yet.');
     return `${pageTitle('Invoices', '', actions)}${summary}${body}`;
 }
 

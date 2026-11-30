@@ -220,7 +220,7 @@ function renderSidebar() {
             <button class="icon-btn side-toggle" data-action="sidebar:toggle" data-tip="${rail ? 'Expand sidebar' : 'Collapse sidebar'} (Ctrl+B)"
                 aria-label="${rail ? 'Expand sidebar' : 'Collapse sidebar'}" aria-expanded="${String(!rail)}" aria-controls="sidebar-nav">${icon('panel')}</button>
             <span class="side-brand">Trea</span>
-            ${state.session?.demo ? `<button class="icon-btn side-reset" data-action="demo:reset" data-tip="Reset demo data" aria-label="Reset demo data">${icon('reset')}</button>` : ''}
+            <span id="header-balance" class="side-balance" title="Balance · ${escapeHtml(pendingNote)}" aria-label="Balance ${escapeHtml(fmt(state.totals.balanceMinor))}">${escapeHtml(fmt(state.totals.balanceMinor))}</span>
             <button class="icon-btn menu-btn ml-auto" data-action="drawer:close" aria-label="Close menu">${icon('close')}</button>
         </div>
 
@@ -237,16 +237,15 @@ function renderSidebar() {
             ${can('settings.manage') ? `<button class="nav-item" data-action="settings:open" data-section="connections" data-tip="Connections (C)" aria-haspopup="dialog">
                 ${icon('connections')}<span class="nav-label">Connections</span><kbd class="nav-key">c</kbd>
             </button>` : ''}
+            <button class="nav-item" data-action="settings:open" data-tip="Settings (S)" aria-haspopup="dialog">
+                ${icon('settings')}<span class="nav-label">Settings</span><kbd class="nav-key">s</kbd>
+            </button>
         </nav>
 
         <div class="side-foot">
-            <div class="side-balance">
-                <p class="text-xs ink-3">Balance</p>
-                <p id="header-balance" class="text-lg font-semibold tabular-nums" title="${escapeHtml(pendingNote)}">${escapeHtml(fmt(state.totals.balanceMinor))}</p>
-            </div>
-            <button class="foot-row" data-action="settings:open" data-tip="Settings (S)" aria-label="Settings" aria-haspopup="dialog">
-                ${icon('settings')}<span class="foot-label">Settings</span><kbd class="nav-key foot-label">S</kbd>
-            </button>
+            ${state.session?.demo ? `<button class="foot-row" data-action="demo:reset" data-tip="Reset demo data" aria-label="Reset demo data">
+                ${icon('reset')}<span class="foot-label">Reset demo data</span>
+            </button>` : ''}
             <div class="foot-pair">
             <button class="foot-row" data-action="signout" data-tip="Sign out" aria-label="Sign out">
                 ${icon('signout')}<span class="foot-label">Sign out</span>

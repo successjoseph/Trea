@@ -21,7 +21,7 @@ const monthlyGross = (e) => (e.basicMinor ?? 0) + (e.housingMinor ?? 0) + (e.tra
 function peopleTab() {
     const list = (state.employees ?? []).slice().sort((a, b) => (a.status === 'left') - (b.status === 'left') || a.name.localeCompare(b.name));
     if (!list.length) return faint('People paid a salary. Their PAYE, pension and NHF are worked out each month from what you enter here.')
-        + emptyState('No one on payroll yet.', can('payroll.manage') ? button('Add person', { action: 'payroll:person-new' }) : '');
+        + emptyState('No one on payroll yet.');
     return `<ul class="hairline-b">${list.map((e) => listRow({
         title: e.name,
         details: escapeHtml([e.role, `${fmt(monthlyGross(e))} a month`, e.tin ? `TIN ${e.tin}` : 'no TIN', e.pensionPin ? 'pension PIN on file' : ''].filter(Boolean).join(' · ')),
@@ -37,7 +37,7 @@ const RUN_LABEL = { draft: 'Draft', final: 'Finished', void: 'Cancelled' };
 function runsTab() {
     const runs = (state.payrollRuns ?? []).slice().sort((a, b) => b.monthKey.localeCompare(a.monthKey));
     if (!runs.length) return faint('Each month: draft the run, check the payslips, then finish it. Finishing puts salaries and what is owed to the tax office in the books.')
-        + emptyState('No payroll runs yet.', can('payroll.manage') ? button('Start a run', { action: 'payroll:run-new' }) : '');
+        + emptyState('No payroll runs yet.');
     return `<ul class="hairline-b">${runs.map((r) => listRow({
         title: monthLabel(r.monthKey),
         details: escapeHtml([`${r.totals?.people ?? 0} people`, `net ${fmt(r.totals?.netMinor ?? 0)}`, `PAYE ${fmt(r.totals?.payeMinor ?? 0)}`, r.lateFrom ? `counts in ${monthLabel(r.postedMonthKey)}` : ''].filter(Boolean).join(' · ')),
@@ -95,8 +95,8 @@ export function payslipsPrintHtml(run) {
 export function render() {
     const tab = currentTab();
     const actions = can('payroll.manage')
-        ? (tab === 'people' ? ((state.employees ?? []).length ? button('Add person', { action: 'payroll:person-new' }) : '')
-            : (state.payrollRuns ?? []).length ? button('Start a run', { action: 'payroll:run-new' }) : '')
+        ? (tab === 'people' ? button('Add person', { action: 'payroll:person-new' })
+            : button('Start a run', { action: 'payroll:run-new' }))
         : '';
     return `${pageTitle('Payroll', '', actions)}${unverifiedNote('PAYE uses rates from published summaries that have not been checked against the official text. Check before you pay. These are calculations, not tax advice.')}${tabs('payroll', TABS, tab)}${tab === 'people' ? peopleTab() : runsTab()}`;
 }

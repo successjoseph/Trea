@@ -186,7 +186,11 @@
         details[data-menu] > summary { list-style: none; } details[data-menu] > summary::-webkit-details-marker { display: none; }
 
         .side-foot { padding: var(--s2) var(--s3); display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--hairline); }
-        .side-balance { padding: var(--s1) 10px var(--s2); white-space: nowrap; }
+        .side-balance {
+            margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-2);
+        }
+        .side-top .side-balance ~ .menu-btn { margin-left: var(--s1); }
         .side-reset { margin-left: auto; }
         .foot-pair { display: flex; align-items: center; gap: var(--s2); }
         .foot-pair .foot-row { flex: 1; min-width: 0; }

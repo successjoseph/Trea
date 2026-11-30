@@ -12,7 +12,7 @@ import { monthOverMonth } from '../../features/analytics.js';
 import { groupByCategory } from '../../data/ledger.js';
 import { balanceLineChart, inOutBarChart } from '../charts.js';
 import { chartSwitch, currentChartMode } from './overview.js';
-import { pageTitle, button, statusDot, listRow, tabs, exportMenu, statementBlock, factRow, INPUT_CLASS } from '../components.js';
+import { pageTitle, button, statusDot, listRow, tabs, exportMenu, statementBlock, factRow, INPUT_CLASS, emptyState } from '../components.js';
 import { profitAndLoss, balanceSheet, cashFlow } from '../../calc/financials.js';
 import { allJournals, chart } from '../../features/books.js';
 
@@ -117,10 +117,7 @@ export function currentTab() {
     return TABS.includes(state.ui.sub) ? state.ui.sub : 'financials';
 }
 
-function emptyLine(text, action = '') {
-    return `<div class="hairline-t hairline-b py-4 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-[13px] ink-3">${escapeHtml(text)}</p>${action}</div>`;
-}
+const emptyLine = (text, action = '') => emptyState(text, action);
 
 function lastDay(mk) {
     const [y, m] = mk.split('-').map(Number);

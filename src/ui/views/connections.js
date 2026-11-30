@@ -9,7 +9,7 @@ import { state } from '../../core/state.js';
 import { escapeHtml } from '../../core/dom.js';
 import { fmtDate } from '../../core/time.js';
 import { PROVIDERS, providerById } from '../../../shared/providers.js';
-import { button, statusDot, listRow, relativeTime } from '../components.js';
+import { button, statusDot, listRow, relativeTime, emptyState } from '../components.js';
 import { API_SCOPES } from '../../../shared/apiScopes.js';
 import { publicOrigin } from '../../features/apiKeys.js';
 
@@ -87,15 +87,13 @@ export function renderConnectionsSection() {
     return `
         <div class="flex flex-wrap items-center justify-between gap-3 mb-1">
             <h3 class="text-lg font-semibold">Connections</h3>
-            ${state.session?.demo ? '' : button('Add a connection', { action: 'conn:add', size: 'sm' })}
+            ${button('Add a connection', { action: 'conn:add', size: 'sm' })}
         </div>
         <p class="text-[13px] ink-3 mb-6">Trea reads payments. It never moves money.</p>
         ${state.session?.demo ? '<p class="text-[13px] ink-3 mb-4">The demo cannot connect. Add a connection shows each provider\'s steps.</p>' : ''}
         ${list.length
             ? `<ul class="hairline-b">${list.map(connectionRow).join('')}</ul>`
-            : `<div class="hairline-t hairline-b py-4 flex flex-wrap items-center justify-between gap-3">
-                <p class="text-[13px] ink-3">Nothing connected yet.</p>
-                ${button('Add a connection', { action: 'conn:add', tone: 'ghost', size: 'sm' })}</div>`}`;
+            : emptyState('Nothing connected yet.')}`;
 }
 
 export function renderConnectionDialog(id) {

@@ -83,7 +83,7 @@ function listView() {
 
     let body;
     if (!all.length) {
-        body = emptyState('No members yet.', can('member.manage') ? button('Add member', { action: 'member:new', size: 'sm' }) : '');
+        body = emptyState('No members yet.');
     } else if (!rows.length) {
         body = `<p class="hairline-t hairline-b py-4 text-[15px] ink-2">Nothing matches.</p>${tail}`;
     } else {

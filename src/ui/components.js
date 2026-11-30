@@ -120,11 +120,14 @@ export function statusBadge(status) {
     return badge(labels[status] ?? status, status);
 }
 
-/** Nothing to list yet: one row, left-aligned, with the first step beside it. */
+/**
+ * Nothing to list yet: one centred message. Pass an action only when the page
+ * header does not already offer the same step (for example "Clear filters").
+ */
 export function emptyState(message, action = '') {
-    return `<div class="hairline-t hairline-b py-4 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-[15px] ink-2 max-w-[70ch]">${escapeHtml(message)}</p>
-        ${action ? `<div class="shrink-0">${action}</div>` : ''}
+    return `<div class="min-h-[40vh] flex flex-col items-center justify-center gap-4 py-12 text-center">
+        <p class="text-[15px] ink-2 max-w-[48ch]">${escapeHtml(message)}</p>
+        ${action ? `<div>${action}</div>` : ''}
     </div>`;
 }
 
