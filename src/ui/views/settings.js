@@ -1,101 +1,176 @@
 /**
- * Organisation settings - owner only.
+ * The Settings window. It opens over the current page (?settings=section) with
+ * four sections: Organisation, Controls, Connections and App keys.
  *
- * Each control says what it costs as well as what it does. A longer correction
- * window means a longer period where the balance on screen is not the whole
- * truth; a lower approval threshold means more friction. Those are governance
- * decisions, so the trade-off belongs next to the input.
+ * Each form section has one Save, active only once something has changed.
+ * A live line under each control says what the value means in practice.
  */
 import { state } from '../../core/state.js';
 import { escapeHtml } from '../../core/dom.js';
-import { fmt, toMajor } from '../../core/money.js';
+import { fmt, toMajor, toMinor } from '../../core/money.js';
 import { can } from '../../core/rbac.js';
-import { currentPreference } from '../theme.js';
 import { DEFAULT_SETTINGS } from '../../features/records.js';
-import {
-    card, sectionHeader, pageTitle, button, field, input, select, emptyState, badge
-} from '../components.js';
+import { renderConnectionsSection, renderKeysSection } from './connections.js';
 
-export function render() {
-    const org = { ...DEFAULT_SETTINGS, ...(state.org ?? {}) };
+export const SECTIONS = [
+    { id: 'organisation', label: 'Organisation' },
+    { id: 'controls', label: 'Controls' },
+    { id: 'connections', label: 'Connections', perm: 'settings.manage' },
+    { id: 'keys', label: 'App keys', perm: 'settings.manage' }
+];
 
-    if (!can('settings.manage')) {
-        return `
-            ${pageTitle('Settings')}
-            ${card(`${sectionHeader('Organisation')}
-                ${emptyState('Only an owner can change organisation settings.')}`)}
-            ${appearanceCard()}`;
+export const CURRENCIES = [
+    { code: 'NGN', symbol: '₦', locale: 'en-NG', label: 'NGN, Nigerian naira' },
+    { code: 'USD', symbol: '$', locale: 'en-US', label: 'USD, US dollar' },
+    { code: 'GBP', symbol: '£', locale: 'en-GB', label: 'GBP, British pound' },
+    { code: 'EUR', symbol: '€', locale: 'en-IE', label: 'EUR, Euro' },
+    { code: 'GHS', symbol: 'GH₵', locale: 'en-GH', label: 'GHS, Ghanaian cedi' },
+    { code: 'KES', symbol: 'KSh', locale: 'en-KE', label: 'KES, Kenyan shilling' }
+];
+
+export const visibleSections = () => SECTIONS.filter((s) => !s.perm || can(s.perm));
+
+export function sectionOrDefault(id) {
+    return visibleSections().find((s) => s.id === id)?.id ?? 'organisation';
+}
+
+const closeIcon = `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
+const backIcon = `<svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>`;
+
+function row(label, control, help, id) {
+    return `<div class="mb-5">
+        <label for="${id}" class="block text-[15px] font-medium mb-1.5">${escapeHtml(label)}</label>
+        ${control}
+        ${help ? `<p id="${id}-help" class="text-[13px] ink-3 mt-1.5" data-live="${id}">${help}</p>` : ''}
+    </div>`;
+}
+
+function inputHtml(id, value, { type = 'text', attrs = '', disabled = false } = {}) {
+    return `<input id="${id}" type="${type}" value="${escapeHtml(value)}" class="control w-full max-w-[360px]" aria-describedby="${id}-help" ${attrs} ${disabled ? 'disabled' : ''}>`;
+}
+
+/** What a control's value means, in one line. Used on render and on every keystroke. */
+export function liveLine(id, value) {
+    const n = Number(value);
+    switch (id) {
+        case 'set-window':
+            return Number.isFinite(n) && n >= 5 && n <= 300
+                ? `Entries can be fixed for ${n} seconds, then they count and are locked.`
+                : 'Between 5 and 300 seconds.';
+        case 'set-threshold': {
+            const minor = Math.abs(toMinor(value) || 0);
+            return minor
+                ? `Spending of ${fmt(minor)} or more waits for a second trustee.`
+                : 'Zero means nothing waits for approval.';
+        }
+        case 'set-idle':
+            return Number.isFinite(n) && n >= 1 && n <= 240
+                ? `Signed out after ${n} minute${n === 1 ? '' : 's'} with no activity. A warning shows a minute before.`
+                : 'Between 1 and 240 minutes.';
+        case 'set-backfill':
+            return value === 'off'
+                ? 'A missed month is sealed when the next entry is recorded.'
+                : 'Missed months are sealed as soon as anyone opens Trea.';
+        case 'set-code': {
+            const c = CURRENCIES.find((x) => x.code === value);
+            return c ? `Amounts show as ${c.symbol}1,234.00. Exports use ${c.code}.` : '';
+        }
+        default: return '';
     }
+}
 
-    const identity = card(`
-        ${sectionHeader('Identity', 'How the org is named and how money is displayed.')}
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-5">
-            ${field('Organisation name', input({ id: 'set-orgname', value: org.orgName }))}
-            ${field('Currency symbol', input({ id: 'set-symbol', value: org.currencySymbol }), 'Shown before every amount.')}
-            ${field('Currency code', input({ id: 'set-code', value: org.currencyCode }), 'Used in exports, e.g. NGN.')}
-            ${field('Locale', input({ id: 'set-locale', value: org.locale }), 'Controls digit grouping, e.g. en-NG.')}
-        </div>`);
-
-    const controls = card(`
-        ${sectionHeader('Controls', 'The rules that decide when money counts.')}
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-5">
-            ${field('Correction window (seconds)',
-                input({ id: 'set-window', type: 'number', value: String(Math.round((org.correctionWindowMs ?? 30000) / 1000)), attrs: 'min="5" max="300"' }),
-                'How long an entry stays correctable and out of the balance. Longer means more time to fix a typo, but a longer period where the displayed balance is incomplete. 5–300 seconds.')}
-            ${field('Approval threshold',
-                input({ id: 'set-threshold', type: 'number', value: String(toMajor(org.approvalThresholdMinor ?? 0)), attrs: 'min="0" step="0.01"' }),
-                'Spending at or above this is held out of the balance until someone other than the person who recorded it approves it. Zero disables holds entirely.')}
-            ${field('Idle sign-out (minutes)',
-                input({ id: 'set-idle', type: 'number', value: String(Math.round((org.idleTimeoutMs ?? 1800000) / 60000)), attrs: 'min="1" max="240"' }),
-                'A warning appears a minute before. 1–240 minutes.')}
-            ${field('Seal missed months when the app opens',
-                select({
-                    id: 'set-backfill',
-                    value: org.autoSnapshotOnOpen === false ? 'off' : 'on',
-                    options: [{ value: 'on', label: 'Yes (recommended)' }, { value: 'off', label: 'No - only on the next entry' }]
-                }),
-                'A safety net for an org that goes quiet across a month boundary. It writes nothing when every closed month is already sealed.')}
-        </div>
-        <div class="mt-2">${button('Save settings', { action: 'settings:save', size: 'lg' })}</div>`);
-
-    const summary = card(`
-        ${sectionHeader('Current effect')}
-        <ul class="text-sm space-y-2">
-            <li>Entries are correctable for <strong>${Math.round((org.correctionWindowMs ?? 30000) / 1000)} seconds</strong>, then immutable.</li>
-            <li>${org.approvalThresholdMinor
-                ? `Spending of <strong>${escapeHtml(fmt(org.approvalThresholdMinor))}</strong> or more needs a second person to approve it.`
-                : 'No approval threshold - every entry publishes on its own.'}</li>
-            <li>Signed out after <strong>${Math.round((org.idleTimeoutMs ?? 1800000) / 60000)} minutes</strong> of inactivity.</li>
-            <li>${state.snapshots.filter((s) => s.auto !== false).length} month${state.snapshots.filter((s) => s.auto !== false).length === 1 ? '' : 's'} sealed so far.</li>
-        </ul>`);
-
+function organisationSection(org, readOnly) {
+    const known = CURRENCIES.some((c) => c.code === org.currencyCode);
+    const options = [...CURRENCIES, ...(known ? [] : [{ code: org.currencyCode, label: org.currencyCode }])];
     return `
-        ${pageTitle('Settings', state.session?.demo ? 'Demo sandbox - changes stay in this browser.' : 'Organisation-wide, owner only.')}
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            ${identity}${controls}${summary}${appearanceCard()}
-        </div>`;
-}
-
-function appearanceCard() {
-    const pref = currentPreference();
-    return card(`
-        ${sectionHeader('Appearance', 'Stored in this browser only - it is your preference, not the org’s.')}
-        <div class="flex flex-wrap gap-2 items-center">
-            ${['light', 'dark', 'system'].map((option) => `
-                <button data-action="theme:set" data-pref="${option}"
-                    aria-pressed="${String(pref === option)}"
-                    class="min-h-[40px] px-4 rounded-[10px] text-sm font-medium border transition-colors
-                        ${pref === option
-                            ? 'bg-[color:var(--action-fill)] text-white border-transparent'
-                            : 'border-[color:var(--edge)] hover:bg-[color:var(--hairline)]'}">
-                    ${option[0].toUpperCase() + option.slice(1)}
-                </button>`).join('')}
-            ${badge(`Currently ${state.ui.theme}`, 'info')}
+        <h3 class="text-lg font-semibold mb-6">Organisation</h3>
+        ${row('Name', inputHtml('set-orgname', org.orgName, { disabled: readOnly, attrs: 'maxlength="80"' }), 'Shown in the sidebar and on exports.', 'set-orgname')}
+        ${row('Currency', `<select id="set-code" class="control w-full max-w-[360px]" aria-describedby="set-code-help" ${readOnly ? 'disabled' : ''}>
+            ${options.map((c) => `<option value="${escapeHtml(c.code)}"${c.code === org.currencyCode ? ' selected' : ''}>${escapeHtml(c.label)}</option>`).join('')}
+        </select>`, escapeHtml(liveLine('set-code', org.currencyCode)), 'set-code')}
+        <div class="grid grid-cols-2 gap-4 max-w-[360px]">
+            ${row('Symbol', inputHtml('set-symbol', org.currencySymbol, { disabled: readOnly, attrs: 'maxlength="4"' }), '', 'set-symbol')}
+            ${row('Number format', inputHtml('set-locale', org.locale, { disabled: readOnly, attrs: 'maxlength="12"' }), '', 'set-locale')}
         </div>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-3">
-            Press <kbd class="px-1 py-0.5 rounded bg-slate-500/15 font-mono text-[11px]">Ctrl</kbd> +
-            <kbd class="px-1 py-0.5 rounded bg-slate-500/15 font-mono text-[11px]">K</kbd> anywhere for the command palette.
-        </p>`);
+        <p class="text-[13px] ink-3 -mt-2 mb-5">Picking a currency fills these in.</p>`;
 }
 
-export const view = { id: 'settings', label: 'Settings', render };
+function controlsSection(org, readOnly) {
+    const seconds = Math.round((org.correctionWindowMs ?? 30000) / 1000);
+    const threshold = String(toMajor(org.approvalThresholdMinor ?? 0));
+    const idle = Math.round((org.idleTimeoutMs ?? 1800000) / 60000);
+    const backfill = org.autoSnapshotOnOpen === false ? 'off' : 'on';
+    return `
+        <h3 class="text-lg font-semibold mb-6">Controls</h3>
+        ${row('Correction window (seconds)', inputHtml('set-window', String(seconds), { type: 'number', attrs: 'min="5" max="300"', disabled: readOnly }), escapeHtml(liveLine('set-window', seconds)), 'set-window')}
+        ${row('Approval threshold', inputHtml('set-threshold', threshold, { type: 'number', attrs: 'min="0" step="0.01"', disabled: readOnly }), escapeHtml(liveLine('set-threshold', threshold)), 'set-threshold')}
+        ${row('Idle sign-out (minutes)', inputHtml('set-idle', String(idle), { type: 'number', attrs: 'min="1" max="240"', disabled: readOnly }), escapeHtml(liveLine('set-idle', idle)), 'set-idle')}
+        ${row('Seal missed months when the app opens', `<select id="set-backfill" class="control w-full max-w-[360px]" aria-describedby="set-backfill-help" ${readOnly ? 'disabled' : ''}>
+            <option value="on"${backfill === 'on' ? ' selected' : ''}>Yes</option>
+            <option value="off"${backfill === 'off' ? ' selected' : ''}>No, wait for the next entry</option>
+        </select>`, escapeHtml(liveLine('set-backfill', backfill)), 'set-backfill')}`;
+}
+
+/** The window's markup. `phoneList` shows the section list on its own (phones). */
+export function renderWindow(section, { phoneList = false } = {}) {
+    const org = { ...DEFAULT_SETTINGS, ...(state.org ?? {}) };
+    const readOnly = !can('settings.manage');
+    const current = sectionOrDefault(section);
+    const sections = visibleSections();
+    const isForm = current === 'organisation' || current === 'controls';
+
+    const nav = `<nav class="settings-nav ${phoneList ? '' : 'max-md:hidden'} md:w-[200px] shrink-0 md:border-r border-[color:var(--hairline)] p-3 overflow-y-auto" aria-label="Settings sections">
+        ${sections.map((s) => `<button type="button" data-action="settings:section" data-section="${s.id}"
+            ${s.id === current && !phoneList ? 'aria-current="page"' : ''}
+            class="w-full text-left min-h-[44px] px-3 rounded-[10px] text-[15px] flex items-center justify-between
+                ${s.id === current && !phoneList ? 'bg-[color:var(--hairline)] font-medium' : 'ink-2 hover:bg-[color:var(--hairline)]'}">
+            ${escapeHtml(s.label)}<span class="md:hidden ink-3" aria-hidden="true">›</span></button>`).join('')}
+    </nav>`;
+
+    const body = {
+        organisation: () => organisationSection(org, readOnly),
+        controls: () => controlsSection(org, readOnly),
+        connections: renderConnectionsSection,
+        keys: renderKeysSection
+    }[current]();
+
+    const foot = isForm
+        ? (readOnly
+            ? '<p class="text-[13px] ink-3">Only an owner can change these.</p>'
+            : `<div class="flex justify-end"><button type="button" id="settings-save" data-action="settings:save" data-section="${current}" disabled
+                class="min-h-[40px] px-4 rounded-[10px] bg-[color:var(--action-fill)] text-white font-medium hover:brightness-90 disabled:opacity-40 disabled:cursor-not-allowed">Save</button></div>`)
+        : '';
+
+    const content = `<div class="flex-1 min-w-0 flex flex-col ${phoneList ? 'max-md:hidden' : ''}">
+        <button type="button" data-action="settings:list" class="md:hidden inline-flex items-center gap-1 min-h-[40px] px-5 pt-2 text-[13px] font-medium text-[color:var(--action-ink)]">${backIcon}Settings</button>
+        <div id="settings-body" class="flex-1 overflow-y-auto px-5 md:px-8 py-5 md:py-6">${body}</div>
+        ${foot ? `<div class="hairline-t px-5 md:px-8 py-3">${foot}</div>` : ''}
+    </div>`;
+
+    return `<div class="sheet surface-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="flex items-center gap-3 px-5 py-3 hairline-b">
+            <h2 id="settings-title" class="text-[15px] font-semibold">Settings</h2>
+            ${state.session?.demo ? '<span class="text-[13px] ink-3 truncate">Demo: changes stay in this browser</span>' : ''}
+            <button type="button" data-action="settings:close" class="icon-btn ml-auto" aria-label="Close settings">${closeIcon}</button>
+        </div>
+        <div class="flex-1 min-h-0 flex flex-col md:flex-row">${nav}${content}</div>
+    </div>`;
+}
+
+/** The values a section's Save sends; only that section's fields. */
+export function readSection(section, $) {
+    if (section === 'organisation') {
+        return {
+            orgName: $('#set-orgname')?.value,
+            currencySymbol: $('#set-symbol')?.value,
+            currencyCode: $('#set-code')?.value,
+            locale: $('#set-locale')?.value
+        };
+    }
+    return {
+        correctionWindowSeconds: $('#set-window')?.value,
+        approvalThreshold: $('#set-threshold')?.value,
+        idleTimeoutMinutes: $('#set-idle')?.value,
+        autoSnapshotOnOpen: $('#set-backfill')?.value === 'on'
+    };
+}

@@ -1,187 +1,169 @@
 /**
- * Reports: sealed months, variance, reconciliation, and getting data in and out.
- *
- * The month-end table is the centrepiece. Each row is a snapshot that sealed
- * itself, and the "Sealed" column distinguishes an automatic close from a
- * mid-month checkpoint someone took by hand - those are different kinds of
- * number and should never be read as the same thing.
+ * Reports: month end, charts, reconciliation, and getting data in and out.
+ * One tab each, kept in the address (#reports/charts).
  */
 import { state } from '../../core/state.js';
 import { escapeHtml } from '../../core/dom.js';
 import { fmt } from '../../core/money.js';
-import { monthLabel, monthKey, fmtDate, fmtDateTime } from '../../core/time.js';
+import { monthLabel, monthKey, fmtDate } from '../../core/time.js';
 import { can } from '../../core/rbac.js';
 import { balanceSeries, closingOf } from '../../features/snapshots.js';
-import { monthOverMonth, budgetUtilisation } from '../../features/analytics.js';
-import { groupByCategory, groupByMonth } from '../../data/ledger.js';
-import { balanceLineChart, inOutBarChart, categoryDonut } from '../charts.js';
-import {
-    card, sectionHeader, pageTitle, button, table, row, badge, emptyState,
-    field, input, INPUT_CLASS
-} from '../components.js';
+import { monthOverMonth } from '../../features/analytics.js';
+import { groupByCategory } from '../../data/ledger.js';
+import { balanceLineChart, inOutBarChart } from '../charts.js';
+import { chartSwitch, currentChartMode } from './overview.js';
+import { pageTitle, button, statusDot, listRow, tabs, exportMenu, INPUT_CLASS } from '../components.js';
 
-function monthEndCard() {
+const TABS = ['month-end', 'charts', 'reconciliation', 'data'];
+
+export function currentTab() {
+    return TABS.includes(state.ui.sub) ? state.ui.sub : 'month-end';
+}
+
+function emptyLine(text, action = '') {
+    return `<div class="hairline-t hairline-b py-4 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-[13px] ink-3">${escapeHtml(text)}</p>${action}</div>`;
+}
+
+function lastDay(mk) {
+    const [y, m] = mk.split('-').map(Number);
+    return `${mk}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+}
+
+/* ---------------------------------------------------------- Month end */
+
+function monthEndTab() {
     const snapshots = state.snapshots
         .slice()
         .sort((a, b) => String(b.monthKey ?? b.id).localeCompare(String(a.monthKey ?? a.id)));
+    if (!snapshots.length) return emptyLine('Nothing sealed yet. A month seals itself when the next month gets its first entry.');
 
-    if (snapshots.length === 0) {
-        return card(`
-            ${sectionHeader('Month end', 'Nothing sealed yet.')}
-            ${emptyState('A month seals itself automatically the first time an entry is recorded in a later month. Nothing runs on a schedule and there is no server involved.',
-                can('snapshot.create') ? button('Take a checkpoint now', { action: 'snapshot:manual', tone: 'ghost', size: 'sm' }) : '')}`);
-    }
-
-    const sealedCount = snapshots.filter((s) => s.auto !== false).length;
-    const latest = snapshots.find((s) => s.auto !== false);
-    const rows = snapshots.map((s) => {
+    return `<ul class="hairline-b">${snapshots.map((s) => {
         const mk = s.monthKey ?? s.id;
         const auto = s.auto !== false;
-        return row([
-            `<span class="font-medium whitespace-nowrap">${escapeHtml(s.monthYear ?? monthLabel(mk))}</span>`,
-            `<span class="tabular-nums text-xs text-slate-500 dark:text-slate-400">${escapeHtml(fmt(s.openingBalanceMinor ?? 0))}</span>`,
-            `<span class="tabular-nums text-xs text-emerald-700 dark:text-emerald-400">${escapeHtml(fmt((s.incomeMinor ?? 0) + (s.creditsMinor ?? 0)))}</span>`,
-            `<span class="tabular-nums text-xs text-rose-600 dark:text-rose-400">${escapeHtml(fmt(s.debitsMinor ?? 0))}</span>`,
-            `<span class="tabular-nums font-bold">${escapeHtml(fmt(closingOf(s)))}</span>`,
-            `<span class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(String(s.txCount ?? '-'))}</span>`,
-            auto ? badge('Auto-sealed', 'active') : badge('Manual checkpoint', 'neutral'),
-            `<span class="text-xs text-slate-400">${escapeHtml(s.generatedBy ?? '')}</span>`
-        ]);
-    });
-
-    return card(`
-        ${sectionHeader('Month end',
-            `${sealedCount} month${sealedCount === 1 ? '' : 's'} sealed · last ${latest ? monthLabel(latest.monthKey ?? latest.id) + ' at ' + fmt(closingOf(latest)) : 'none yet'}. A month seals itself when the first entry of the next month arrives.`,
-            can('snapshot.create') ? button('Checkpoint this month', { action: 'snapshot:manual', tone: 'ghost', size: 'sm' }) : '')}
-        ${table({ headers: ['Month', 'Opening', 'In', 'Out', 'Closing', 'Entries', 'Type', 'By'], rows })}`);
+        const inMinor = (s.incomeMinor ?? 0) + (s.creditsMinor ?? 0);
+        const details = [
+            `Opening ${fmt(s.openingBalanceMinor ?? 0)}`,
+            `In ${fmt(inMinor)}`,
+            `Out ${fmt(Math.abs(s.debitsMinor ?? 0))}`,
+            auto ? 'Sealed automatically' : `Checkpoint${s.generatedBy ? ' by ' + s.generatedBy : ''}`
+        ].join(' · ');
+        return listRow({
+            title: s.monthYear ?? monthLabel(mk),
+            details: escapeHtml(details),
+            right: `<span class="text-right">
+                <span class="block text-[15px] font-semibold tabular-nums">${escapeHtml(fmt(closingOf(s)))}</span>
+                <span class="block text-[13px] ink-3">Closing</span></span>`,
+            action: 'nav',
+            data: { target: `ledger?from=${mk}-01&to=${lastDay(mk)}` }
+        });
+    }).join('')}</ul>`;
 }
 
-function varianceCard() {
-    const mom = monthOverMonth();
-    if (!mom.previousKey) {
-        return card(`${sectionHeader('Variance')}${emptyState('Two months of activity are needed before a comparison means anything.')}`);
-    }
+/* ------------------------------------------------------------- Charts */
 
-    const line = (label, d, invert = false) => {
-        const good = invert ? d.absolute <= 0 : d.absolute >= 0;
-        return `<div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-700/60 last:border-0">
-            <span class="text-sm">${escapeHtml(label)}</span>
-            <span class="text-sm font-semibold tabular-nums ${good ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
-                ${escapeHtml(fmt(d.absolute, { showSign: true }))}
-                <span class="text-xs font-normal text-slate-500 dark:text-slate-400">(${d.percent >= 0 ? '+' : ''}${d.percent.toFixed(0)}%)</span>
-            </span>
-        </div>`;
-    };
-
-    return card(`
-        ${sectionHeader(`${monthLabel(mom.currentKey)} vs ${monthLabel(mom.previousKey)}`)}
-        ${line('Money in', mom.income)}
-        ${line('Money out', mom.spend, true)}
-        ${line('Net', mom.net)}`);
-}
-
-function reconcileCard() {
-    const history = state.reconciliations
-        .slice()
-        .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-
-    const form = can('reconcile.manage')
-        ? `<div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end mb-4">
-            <div>${field('Balance on the statement', input({ id: 'recon-balance', type: 'number', placeholder: '0.00', attrs: 'step="0.01"' }))}</div>
-            <div>${field('As of', input({ id: 'recon-date', type: 'date' }))}</div>
-            <div>${field('Note', input({ id: 'recon-note', placeholder: 'e.g. GTB statement, page 3' }))}</div>
-            <div class="mb-3">${button('Record reconciliation', { action: 'reconcile:record', size: 'lg' })}</div>
-           </div>
-           <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">
-               The ledger currently says <strong>${escapeHtml(fmt(state.totals.balanceMinor))}</strong>.
-               Any difference is recorded as evidence, not silently corrected.
-           </p>`
-        : '';
-
-    const rows = history.map((r) => row([
-        `<span class="text-xs whitespace-nowrap">${escapeHtml(r.asOf ?? fmtDate(r.createdAtMs))}</span>`,
-        `<span class="tabular-nums text-xs">${escapeHtml(fmt(r.statementBalanceMinor ?? 0))}</span>`,
-        `<span class="tabular-nums text-xs">${escapeHtml(fmt(r.computedBalanceMinor ?? 0))}</span>`,
-        (r.diffMinor ?? 0) === 0
-            ? badge('Agrees', 'active')
-            : badge(fmt(r.diffMinor, { showSign: true }), 'danger'),
-        `<span class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(r.note ?? '')}</span>`,
-        `<span class="text-xs text-slate-400">${escapeHtml(r.by ?? '')}<br>${escapeHtml(r.createdAtMs ? fmtDateTime(r.createdAtMs) : '')}</span>`
-    ]));
-
-    return card(`
-        ${sectionHeader('Bank reconciliation', 'Compare the ledger against what the bank actually says.')}
-        ${form}
-        ${rows.length === 0
-            ? emptyState('No reconciliations recorded yet.')
-            : table({ headers: ['As of', 'Statement', 'Ledger', 'Difference', 'Note', 'By'], rows })}`);
-}
-
-function dataCard() {
-    const exportButtons = can('data.export')
-        ? [
-            button('Excel workbook', { action: 'export:workbook', tone: 'ghost', size: 'sm' }),
-            button('CSV ledger', { action: 'export:csv', tone: 'ghost', size: 'sm' }),
-            button('JSON backup', { action: 'export:json', tone: 'ghost', size: 'sm' })
-        ].join(' ')
-        : '<span class="text-xs text-slate-500">Your role cannot export data.</span>';
-
-    const importBlock = can('data.import')
-        ? `<div class="mt-5 pt-5 border-t border-slate-200 dark:border-slate-700">
-            <h4 class="font-semibold text-sm mb-1">Import from CSV</h4>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">
-                Nothing is written until you have seen a preview of every row, with its own errors and warnings.
-            </p>
-            <div class="flex flex-wrap gap-2 items-center">
-                <input type="file" id="import-file" accept=".csv,text/csv" class="${INPUT_CLASS} max-w-xs text-xs">
-                ${button('Download template', { action: 'import:template', tone: 'ghost', size: 'sm' })}
-            </div>
-            <div id="import-preview" class="mt-4"></div>
-           </div>`
-        : '';
-
-    return card(`
-        ${sectionHeader('Data', 'Exports carry the same columns in every format, and label pending entries rather than hiding them.')}
-        <div class="flex flex-wrap gap-2">${exportButtons}</div>
-        ${importBlock}`);
-}
-
-export function render() {
+function chartsTab() {
     const series = balanceSeries();
-    const months = groupByMonth(state.transactions);
-    const budgets = budgetUtilisation();
+    const chart = currentChartMode() === 'flow'
+        ? inOutBarChart(series.slice(-18))
+        : balanceLineChart(series);
 
-    const budgetSummary = budgets.length
-        ? `<ul class="text-xs space-y-1">${budgets.map((b) => `
-            <li class="flex justify-between">
-                <span>${escapeHtml(b.category)}</span>
-                <span class="tabular-nums ${b.breached ? 'text-rose-600 font-semibold' : 'text-slate-500'}">
-                    ${Math.round(b.ratio * 100)}%
-                </span>
-            </li>`).join('')}</ul>`
-        : '<p class="text-xs text-slate-500 italic">No budgets set.</p>';
+    const mom = monthOverMonth();
+    const delta = (label, d, invert = false) => {
+        const good = invert ? d.absolute <= 0 : d.absolute >= 0;
+        return `<span>${escapeHtml(label)} <span class="font-semibold tabular-nums ${good ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}">${escapeHtml(fmt(d.absolute, { showSign: true }))}</span></span>`;
+    };
+    const compare = mom.previousKey
+        ? `<p class="text-[13px] ink-3 flex flex-wrap gap-x-5 gap-y-1 mt-3">
+            <span>${escapeHtml(monthLabel(mom.currentKey))} vs ${escapeHtml(monthLabel(mom.previousKey))}</span>
+            ${delta('In', mom.income)}${delta('Out', mom.spend, true)}${delta('Net', mom.net)}</p>`
+        : '';
+
+    const cats = groupByCategory(state.transactions, { monthKey: monthKey() });
+    const top = cats[0]?.totalMinor || 1;
+    const catRows = cats.length
+        ? `<ul class="hairline-b">${cats.map((c) => `<li class="hairline-t py-3">
+            <div class="flex items-baseline justify-between gap-4">
+                <span class="text-[15px] font-semibold truncate">${escapeHtml(c.category)}</span>
+                <span class="text-[15px] tabular-nums">${escapeHtml(fmt(c.totalMinor))}</span>
+            </div>
+            <span class="block h-1 rounded-full bg-[color:var(--hairline)] mt-2 overflow-hidden" aria-hidden="true">
+                <span class="block h-full bg-[color:var(--action)]" style="width:${(c.totalMinor / top * 100).toFixed(1)}%"></span></span>
+        </li>`).join('')}</ul>`
+        : emptyLine('No spending recorded this month.');
 
     return `
-        ${pageTitle('Reports', `${months.length} month${months.length === 1 ? '' : 's'} of activity on file`)}
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-            <div class="lg:col-span-2">
-                ${card(`${sectionHeader('Balance over time')}<div class="h-56 text-slate-600 dark:text-slate-300">${balanceLineChart(series)}</div>`)}
-            </div>
-            ${varianceCard()}
-        </div>
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-            <div class="lg:col-span-2">
-                ${card(`${sectionHeader('Money in vs out by month')}<div class="h-52 text-slate-600 dark:text-slate-300">${inOutBarChart(series.slice(-18))}</div>`)}
-            </div>
-            ${card(`${sectionHeader('Spend by category', `${monthLabel(monthKey())} · budget usage below`)}
-                ${categoryDonut(groupByCategory(state.transactions, { monthKey: monthKey() }))}
-                <div class="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">${budgetSummary}</div>`)}
-        </div>
-        <div class="space-y-6">
-            ${monthEndCard()}
-            ${reconcileCard()}
-            ${dataCard()}
-        </div>`;
+        <div class="flex justify-end mb-2">${chartSwitch()}</div>
+        <div class="h-56 ink-3">${chart}</div>
+        ${compare}
+        <h3 class="text-lg font-semibold tracking-[-0.01em] mt-12 mb-1">Spend by category</h3>
+        <p class="text-[13px] ink-3 mb-3">${escapeHtml(monthLabel(monthKey()))}</p>
+        ${catRows}`;
+}
+
+/* ----------------------------------------------------- Reconciliation */
+
+function reconciliationTab() {
+    const history = (state.reconciliations ?? [])
+        .slice()
+        .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+    const intro = `<p class="text-[13px] ink-3 mb-6">The ledger says ${escapeHtml(fmt(state.totals.balanceMinor))} now. A difference is kept as a record, never corrected silently.</p>`;
+    if (!history.length) return intro + emptyLine('No reconciliations yet.');
+
+    return intro + `<ul class="hairline-b">${history.map((r) => {
+        const diff = Number(r.diffMinor ?? 0);
+        const details = [
+            `Statement ${fmt(r.statementBalanceMinor ?? 0)} · Ledger ${fmt(r.computedBalanceMinor ?? 0)}`,
+            r.note ?? '',
+            r.by ? `by ${r.by}` : ''
+        ].filter(Boolean).join(' · ');
+        return listRow({
+            title: r.asOf ? fmtDate(Date.parse(r.asOf + 'T12:00:00')) : fmtDate(r.createdAtMs),
+            details: escapeHtml(details),
+            right: diff === 0 ? statusDot('Agrees', 'active') : statusDot(`Off by ${fmt(diff, { showSign: true })}`, 'danger')
+        });
+    }).join('')}</ul>`;
+}
+
+/* -------------------------------------------------- Import and export */
+
+function dataTab() {
+    const exportBlock = can('data.export')
+        ? `<div class="mb-2">${exportMenu()}</div>
+           <p class="text-[13px] ink-3 mb-10">Every format has the same columns and labels entries that are not counted yet.</p>`
+        : '';
+    const importBlock = can('data.import')
+        ? `<h3 class="text-lg font-semibold tracking-[-0.01em] mb-1">Import from CSV</h3>
+           <p class="text-[13px] ink-3 mb-4">Nothing is written until you have checked a preview of every row.</p>
+           <div class="flex flex-wrap gap-2 items-center">
+               <input type="file" id="import-file" accept=".csv,text/csv" aria-label="CSV file to import" class="${INPUT_CLASS} max-w-xs text-xs">
+               ${button('Download template', { action: 'import:template', tone: 'ghost', size: 'sm' })}
+           </div>
+           <div id="import-preview" class="mt-4"></div>`
+        : '';
+    return exportBlock + importBlock || emptyLine('Your role cannot import or export.');
+}
+
+/* --------------------------------------------------------------- Page */
+
+export function render() {
+    const tab = currentTab();
+    const actions = {
+        'month-end': can('snapshot.create') ? button('Checkpoint this month', { action: 'snapshot:manual', tone: 'ghost' }) : '',
+        reconciliation: can('reconcile.manage') ? button('Record reconciliation', { action: 'reconcile:new' }) : '',
+        charts: '',
+        data: ''
+    }[tab];
+    const body = { 'month-end': monthEndTab, charts: chartsTab, reconciliation: reconciliationTab, data: dataTab }[tab]();
+    return `
+        ${pageTitle('Reports', '', actions)}
+        ${tabs('reports', [
+            { id: 'month-end', label: 'Month end' },
+            { id: 'charts', label: 'Charts' },
+            { id: 'reconciliation', label: 'Reconciliation' },
+            { id: 'data', label: 'Import and export' }
+        ], tab)}
+        ${body}`;
 }
 
 export const view = { id: 'reports', label: 'Reports', render };

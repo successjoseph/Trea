@@ -196,13 +196,13 @@ export function computeAlerts(d = state) {
             alerts.push({
                 level: 'critical', title: `${b.category} is over budget`,
                 body: `${fmt(b.spentMinor)} spent against a ${fmt(b.limitMinor)} limit this month.`,
-                view: 'budgets'
+                view: 'planning/budgets'
             });
         } else if (b.ratio >= 0.85) {
             alerts.push({
                 level: 'warn', title: `${b.category} is at ${Math.round(b.ratio * 100)}% of budget`,
                 body: `${fmt(b.remainingMinor)} left of this month's ${b.category} budget.`,
-                view: 'budgets'
+                view: 'planning/budgets'
             });
         }
     }
@@ -212,7 +212,7 @@ export function computeAlerts(d = state) {
         alerts.push({
             level: 'warn', title: `${held.length} entr${held.length === 1 ? 'y' : 'ies'} awaiting approval`,
             body: `${fmt(held.reduce((s, tx) => s + Math.abs(readAmountMinor(tx)), 0))} is held out of the balance until a trustee approves it.`,
-            view: 'approvals'
+            view: 'governance/approvals'
         });
     }
 
@@ -230,7 +230,7 @@ export function computeAlerts(d = state) {
         alerts.push({
             level: 'info', title: `${unsealed.length} closed month${unsealed.length === 1 ? '' : 's'} not yet sealed`,
             body: `${unsealed.map(monthLabel).join(', ')} will be sealed automatically the next time an entry is recorded.`,
-            view: 'snapshots'
+            view: 'reports/month-end'
         });
     }
 
@@ -248,9 +248,49 @@ export function computeAlerts(d = state) {
             alerts.push({
                 level: 'warn', title: `Goal "${g.name}" passed its deadline`,
                 body: `${Math.round(g.ratio * 100)}% funded, ${fmt(g.shortfall)} short.`,
-                view: 'goals'
+                view: 'planning/goals'
             });
         }
+    }
+
+    const mk = monthKey();
+    const today = new Date(now()).getDate();
+    const due = (d.recurring ?? []).filter((r) => r.active !== false && r.lastRunMonthKey !== mk && today >= (r.dayOfMonth ?? 1));
+    if (due.length) {
+        alerts.push({
+            level: 'info', title: `${due.length} recurring entr${due.length === 1 ? 'y' : 'ies'} due`,
+            body: 'Run them from Planning to record this month.',
+            view: 'planning/recurring'
+        });
+    }
+
+    const latestRecon = [...(d.reconciliations ?? [])].sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))[0];
+    if (latestRecon && Number(latestRecon.diffMinor)) {
+        alerts.push({
+            level: 'warn', title: 'Bank statement does not agree',
+            body: `The latest reconciliation is off by ${fmt(latestRecon.diffMinor)}.`,
+            view: 'reports/reconciliation'
+        });
+    }
+
+    const health = integrityReport(d);
+    if (!health.clean) {
+        const critical = health.findings.some((x) => x.level === 'critical');
+        alerts.push({
+            level: critical ? 'critical' : 'warn',
+            title: `${health.findings.length} data problem${health.findings.length === 1 ? '' : 's'}`,
+            body: 'See Data health for each one.',
+            view: 'governance/health'
+        });
+    }
+
+    const needKeys = (d.connections ?? []).filter((c) => c.status === 'needs_keys');
+    if (needKeys.length) {
+        alerts.push({
+            level: 'warn', title: `${needKeys.length} connection${needKeys.length === 1 ? ' needs' : 's need'} keys`,
+            body: 'Payments will not arrive until the keys are added.',
+            view: 'settings/connections'
+        });
     }
 
     return alerts;
@@ -356,7 +396,8 @@ export function initDerivedState() {
     };
     for (const event of [
         EVENTS.TX_CHANGED, EVENTS.MEMBERS_CHANGED, EVENTS.BUDGETS_CHANGED,
-        EVENTS.GOALS_CHANGED, EVENTS.SNAPSHOTS_CHANGED, EVENTS.SETTINGS_CHANGED
+        EVENTS.GOALS_CHANGED, EVENTS.SNAPSHOTS_CHANGED, EVENTS.SETTINGS_CHANGED,
+        EVENTS.RECURRING_CHANGED, EVENTS.RECONCILE_CHANGED, EVENTS.CONNECTIONS_CHANGED
     ]) {
         on(event, refresh);
     }

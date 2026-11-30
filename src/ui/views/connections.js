@@ -1,22 +1,38 @@
 /**
- * Connections: attach the payment tools that hold the business's money.
+ * Connections and app keys, shown as sections of the Settings window.
  *
- * Flow per provider: create a private link, follow the provider's steps to
- * paste it in, then save the keys. Trea only reads events; it never moves money.
+ * Payment connections: create a private link, paste it into the provider,
+ * then add the keys. Trea only reads events; it never moves money.
+ * App keys: read-only keys for apps and AI assistants.
  */
 import { state } from '../../core/state.js';
 import { escapeHtml } from '../../core/dom.js';
-import { can } from '../../core/rbac.js';
-import { PROVIDERS, STATUS_LABEL, providerById } from '../../../shared/providers.js';
-import { card, sectionHeader, pageTitle, button, badge, statusDot, emptyState, relativeTime } from '../components.js';
+import { fmtDate } from '../../core/time.js';
+import { PROVIDERS, providerById } from '../../../shared/providers.js';
+import { button, statusDot, listRow, relativeTime } from '../components.js';
 import { API_SCOPES } from '../../../shared/apiScopes.js';
 import { publicOrigin } from '../../features/apiKeys.js';
 
 const CONNECTION_STATUS = {
-    needs_keys: ['Add keys', 'pending'],
-    waiting: ['Waiting for first event', 'info'],
-    working: ['Working', 'active']
+    needs_keys: ['Needs keys', 'pending'],
+    waiting: ['Waiting for first payment', 'info'],
+    working: ['Connected', 'active']
 };
+
+const closeIcon = `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
+
+function panel(title, eyebrow, body) {
+    return `<div class="surface-overlay rounded-[14px] w-full max-w-lg p-6 my-8" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+        <div class="flex items-start justify-between gap-4 mb-4">
+            <div class="min-w-0">
+                ${eyebrow ? `<p class="text-[13px] ink-3">${escapeHtml(eyebrow)}</p>` : ''}
+                <h3 id="panel-title" class="text-lg font-semibold mt-0.5 break-words">${escapeHtml(title)}</h3>
+            </div>
+            <button type="button" data-action="panel:close" class="icon-btn shrink-0" aria-label="Close">${closeIcon}</button>
+        </div>
+        ${body}
+    </div>`;
+}
 
 /** The webhook link as a chip. Clicking it copies it. */
 function linkChip(url) {
@@ -29,89 +45,117 @@ function steps(provider, url = null) {
     const item = (s) => s.split('{link}')
         .map((part) => escapeHtml(part))
         .join(url ? linkChip(url) : 'this link');
-    return `<ol class="list-decimal pl-5 space-y-1.5 text-sm">
+    return `<ol class="list-decimal pl-5 space-y-1.5 text-[15px]">
         ${provider.steps.map((s) => `<li>${item(s)}</li>`).join('')}
     </ol>`;
 }
 
-function connectionCard(c) {
+const activeConnections = () => (state.connections ?? [])
+    .filter((c) => c.status !== 'removed')
+    .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+
+const activeKeys = () => (state.apiKeys ?? [])
+    .filter((k) => k.status === 'active')
+    .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+
+/* -------------------------------------------------------- Connections */
+
+function connectionRow(c) {
     const provider = providerById(c.provider);
     if (!provider) return '';
-    const [label, tone] = CONNECTION_STATUS[c.status] ?? ['Unknown', 'neutral'];
-    const open = state.ui.connectionOpen === c.id;
-    const error = c.lastError && (!c.lastEventAtMs || c.lastErrorAtMs > c.lastEventAtMs)
-        ? `<p class="mt-3 text-sm text-rose-700 dark:text-rose-300">${escapeHtml(c.lastError)} ${relativeTime(c.lastErrorAtMs)}</p>`
-        : '';
-
+    const [label, tone] = CONNECTION_STATUS[c.status] ?? ['Unknown', 'void'];
+    const failing = c.lastError && (!c.lastEventAtMs || c.lastErrorAtMs > c.lastEventAtMs);
     const details = [
         provider.name,
-        `${Number(c.eventCount ?? 0)} events`,
         `${Number(c.recordedCount ?? 0)} recorded`,
-        c.lastEventAtMs ? 'last ' + relativeTime(c.lastEventAtMs) : 'no events yet'
+        c.lastEventAtMs ? 'last ' + relativeTime(c.lastEventAtMs) : 'no payments yet'
     ].join(' · ');
-    return `<div class="hairline-t ${open ? 'bg-slate-500/[0.06] rounded-[10px]' : ''}">
-        <button type="button" data-action="conn:toggle" data-id="${escapeHtml(c.id)}" aria-expanded="${String(open)}"
-            class="w-full min-h-[64px] py-3 px-2 flex items-center gap-4 text-left rounded-[10px] hover:bg-slate-500/[0.06] focus-visible:outline-offset-[-2px]">
-            <span class="min-w-0 flex-1">
-                <span class="block text-[15px] font-semibold truncate">${escapeHtml(c.label || provider.name)}</span>
-                <span class="block text-[13px] ink-3 truncate tabular-nums">${escapeHtml(details)}</span>
-            </span>
-            ${statusDot(label, tone)}
-            <span class="hidden sm:inline text-[13px] ink-3 w-12 text-right">${open ? 'Close' : 'Open'}</span>
-        </button>
-        ${open ? `<div class="px-2 pb-5">${connectionBody(c, provider, error)}</div>` : (error ? `<div class="px-2 pb-3 -mt-1">${error}</div>` : '')}
-    </div>`;
+    const open = `<button type="button" data-action="conn:open" data-id="${escapeHtml(c.id)}"
+        class="flex-1 min-w-0 -ml-2 px-2 py-3 min-h-[56px] text-left rounded-[10px] flex items-center gap-4 hover:bg-[color:var(--hairline)] focus-visible:outline-offset-[-2px]">
+        <span class="min-w-0 flex-1">
+            <span class="block text-[15px] font-semibold truncate">${escapeHtml(c.label || provider.name)}</span>
+            <span class="block text-[13px] ink-3 truncate">${failing ? `<span class="text-rose-700 dark:text-rose-400">${escapeHtml(c.lastError)}</span>` : details}</span>
+        </span>
+        ${failing ? statusDot('Failing', 'danger') : statusDot(label, tone)}
+    </button>`;
+    const keys = c.status === 'needs_keys' ? button('Add keys', { action: 'conn:keys', data: { id: c.id }, size: 'sm' }) : '';
+    return `<li class="hairline-t flex items-center gap-3">${open}${keys}</li>`;
 }
 
-function connectionBody(c, provider, error) {
+export function renderConnectionsSection() {
+    const list = activeConnections();
     return `
-        ${provider.status === 'beta' ? `<p class="text-[13px] ink-3 mb-3">Check the first few payments against ${escapeHtml(provider.name)}.</p>` : ''}
-        <div>
-            <span class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Link (click to copy)</span>
-            ${linkChip(c.hookUrl ?? '')}
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Paste it into ${escapeHtml(provider.name)} only. Keep it private.</p>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-1">
+            <h3 class="text-lg font-semibold">Connections</h3>
+            ${state.session?.demo ? '' : button('Add a connection', { action: 'conn:add', size: 'sm' })}
         </div>
-
-        ${error}
-
-        <div class="mt-4">
-            <p class="text-xs font-medium uppercase tracking-[0.04em] ink-3 mb-2">How to attach</p>
-            ${steps(provider, c.hookUrl)}
-            ${provider.notes ? `<p class="text-xs text-slate-500 dark:text-slate-400 mt-3">${escapeHtml(provider.notes)}</p>` : ''}
-            <a href="${escapeHtml(provider.docs)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-3 text-xs text-[color:var(--action-ink)] hover:underline">${escapeHtml(provider.name)} docs</a>
-        </div>
-
-        <div class="mt-4 flex flex-wrap gap-2">
-            ${button(c.status === 'needs_keys' ? 'Add keys' : 'Replace keys', { action: 'conn:keys', data: { id: c.id }, tone: c.status === 'needs_keys' ? 'primary' : 'ghost', size: 'sm' })}
-            ${button('Remove', { action: 'conn:remove', data: { id: c.id }, tone: 'ghost', size: 'sm' })}
-        </div>`;
+        <p class="text-[13px] ink-3 mb-6">Trea reads payments. It never moves money.</p>
+        ${state.session?.demo ? '<p class="text-[13px] ink-3 mb-4">The demo cannot connect. Add a connection shows each provider\'s steps.</p>' : ''}
+        ${list.length
+            ? `<ul class="hairline-b">${list.map(connectionRow).join('')}</ul>`
+            : `<div class="hairline-t hairline-b py-4 flex flex-wrap items-center justify-between gap-3">
+                <p class="text-[13px] ink-3">Nothing connected yet.</p>
+                ${button('Add a connection', { action: 'conn:add', tone: 'ghost', size: 'sm' })}</div>`}`;
 }
 
-function providerTile(p) {
-    const isImport = p.status === 'import';
-    const action = isImport
-        ? button('Import', { action: 'nav', data: { target: 'reports' }, tone: 'ghost', size: 'sm' })
-        : button('Connect', { action: 'conn:create', data: { provider: p.id }, size: 'sm' });
-    return `<li class="hairline-t py-3">
-        <div class="flex items-center gap-4 min-h-[48px]">
-            <div class="min-w-0 flex-1">
-                <p class="text-[15px] font-semibold truncate">${escapeHtml(p.name)}</p>
-                <p class="text-[13px] ink-3 truncate" title="${escapeHtml(p.records)}">${escapeHtml(p.kind)} · ${escapeHtml(p.records)}</p>
-            </div>
-            ${action}
-        </div>
-        ${isImport
-            ? (p.notes ? `<p class="text-[13px] ink-3 mt-1">${escapeHtml(p.notes)}</p>` : '')
-            : `<details class="mt-1 text-sm">
-                <summary class="inline-flex items-center min-h-[32px] cursor-pointer text-[13px] font-medium text-[color:var(--action-ink)]">How to attach</summary>
-                <div class="mt-2 mb-1 max-w-[70ch]">${steps(p)}
-                    ${p.notes ? `<p class="text-[13px] ink-3 mt-2">${escapeHtml(p.notes)}</p>` : ''}
+export function renderConnectionDialog(id) {
+    const c = (state.connections ?? []).find((x) => x.id === id);
+    const provider = c && providerById(c.provider);
+    if (!provider) return '';
+    const [label] = CONNECTION_STATUS[c.status] ?? ['Unknown'];
+    const failing = c.lastError && (!c.lastEventAtMs || c.lastErrorAtMs > c.lastEventAtMs);
+    return panel(c.label || provider.name, `${provider.name} · ${label}`, `
+        ${failing ? `<p class="text-[15px] text-rose-700 dark:text-rose-400 mb-4">${escapeHtml(c.lastError)} ${relativeTime(c.lastErrorAtMs)}</p>` : ''}
+        <p class="text-[13px] ink-3 mb-1">Private link (click to copy)</p>
+        ${linkChip(c.hookUrl ?? '')}
+        <p class="text-[13px] ink-3 mt-1 mb-5">Paste it into ${escapeHtml(provider.name)} only.</p>
+        <p class="text-[13px] ink-3 mb-2">How to attach</p>
+        ${steps(provider, c.hookUrl)}
+        ${provider.notes ? `<p class="text-[13px] ink-3 mt-3">${escapeHtml(provider.notes)}</p>` : ''}
+        <a href="${escapeHtml(provider.docs)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-3 text-[13px] text-[color:var(--action-ink)] hover:underline">${escapeHtml(provider.name)} docs</a>
+        <p class="text-[13px] ink-3 mt-5">${Number(c.eventCount ?? 0)} events · ${Number(c.recordedCount ?? 0)} recorded${c.createdAtMs ? ' · created ' + escapeHtml(fmtDate(c.createdAtMs)) : ''}</p>
+        <div class="flex flex-wrap gap-2 mt-5">
+            <button type="button" data-action="conn:remove" data-id="${escapeHtml(c.id)}"
+                class="min-h-[40px] px-4 rounded-[10px] text-rose-700 dark:text-rose-400 hover:bg-[color:var(--hairline)] mr-auto">Remove</button>
+            ${button(c.status === 'needs_keys' ? 'Add keys' : 'Replace keys', { action: 'conn:keys', data: { id: c.id }, tone: c.status === 'needs_keys' ? 'primary' : 'ghost' })}
+        </div>`);
+}
+
+export function renderAddConnectionDialog() {
+    const groups = [
+        ['Ready', PROVIDERS.filter((p) => p.status === 'live')],
+        ['Ready, check the first payments', PROVIDERS.filter((p) => p.status === 'beta')],
+        ['Statement import', PROVIDERS.filter((p) => p.status === 'import')]
+    ].filter(([, list]) => list.length);
+    const demo = state.session?.demo;
+    const item = (p) => {
+        const isImport = p.status === 'import';
+        const action = isImport
+            ? button('Import', { action: 'nav', data: { target: 'reports/data' }, tone: 'ghost', size: 'sm' })
+            : demo ? '' : button('Connect', { action: 'conn:create', data: { provider: p.id }, size: 'sm' });
+        return `<li class="hairline-t py-3">
+            <div class="flex items-center gap-4 min-h-[44px]">
+                <div class="min-w-0 flex-1">
+                    <p class="text-[15px] font-semibold truncate">${escapeHtml(p.name)}</p>
+                    <p class="text-[13px] ink-3 truncate" title="${escapeHtml(p.records)}">${escapeHtml(p.kind)} · ${escapeHtml(p.records)}</p>
                 </div>
+                ${action}
+            </div>
+            ${isImport ? '' : `<details class="mt-1">
+                <summary class="inline-flex items-center min-h-[32px] cursor-pointer text-[13px] font-medium text-[color:var(--action-ink)]">Steps</summary>
+                <div class="mt-2 mb-1">${steps(p)}${p.notes ? `<p class="text-[13px] ink-3 mt-2">${escapeHtml(p.notes)}</p>` : ''}</div>
             </details>`}
-    </li>`;
+        </li>`;
+    };
+    return panel('Add a connection', 'Create a link, paste it into the provider, then add your keys', `
+        <div class="max-h-[60vh] overflow-y-auto -mx-1 px-1">
+            ${groups.map(([title, list]) => `
+                <p class="text-[12px] font-medium uppercase tracking-[0.04em] ink-3 mt-6 mb-1 first:mt-0">${escapeHtml(title)}</p>
+                <ul class="hairline-b">${list.map(item).join('')}</ul>`).join('')}
+        </div>`);
 }
 
-/* ------------------------------------------------- apps that read Trea */
+/* ------------------------------------------------------------ App keys */
 
 const scopeLabel = (id) => API_SCOPES.find((s) => s.id === id)?.label ?? id;
 
@@ -119,84 +163,60 @@ function codeBlock(text) {
     return `<pre class="mt-1 text-xs font-mono whitespace-pre-wrap break-all p-2 rounded-[6px] bg-slate-500/10">${escapeHtml(text)}</pre>`;
 }
 
-function keyRow(k) {
-    return `<li class="hairline-t py-3 min-h-[64px] flex flex-wrap items-center justify-between gap-3">
-        <div class="min-w-0">
-            <p class="font-semibold text-sm">${escapeHtml(k.name)} <span class="font-mono text-xs text-slate-500 dark:text-slate-400">${escapeHtml(k.hint ?? '')}</span></p>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                ${(k.scopes ?? []).map((s) => escapeHtml(scopeLabel(s))).join(', ')} ·
-                created ${relativeTime(k.createdAtMs)} by ${escapeHtml(k.createdBy ?? '')} ·
-                ${k.lastUsedAtMs ? 'last used ' + relativeTime(k.lastUsedAtMs) : 'not used yet'}
-            </p>
-        </div>
-        ${button('Revoke', { action: 'apikey:revoke', data: { id: k.id }, tone: 'ghost', size: 'sm' })}
-    </li>`;
-}
-
-function appsCard() {
+export function renderKeysSection() {
+    const keys = activeKeys();
     const origin = publicOrigin();
     const mcpUrl = origin + '/api/mcp';
-    const keys = (state.apiKeys ?? [])
-        .filter((k) => k.status === 'active')
-        .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+    const rows = keys.map((k) => listRow({
+        title: k.name,
+        details: escapeHtml([
+            'Read only',
+            k.createdAtMs ? `Created ${fmtDate(k.createdAtMs)}` : '',
+            k.lastUsedAtMs ? 'Last used ' + relativeTime(k.lastUsedAtMs).replace(/<[^>]+>/g, '') : 'Not used yet'
+        ].filter(Boolean).join(' · ')),
+        right: `<span class="hidden sm:inline font-mono text-[13px] ink-3">${escapeHtml(k.hint ?? '')}</span>`,
+        action: 'apikey:open',
+        data: { id: k.id }
+    })).join('');
 
-    return card(`
-        ${sectionHeader('Apps that read Trea', 'Give an app or AI assistant a read-only key. It sees your figures. It cannot record, change or move anything.', button('Create key', { action: 'apikey:create' }))}
-
-        ${keys.length
-            ? `<ul class="hairline-b">${keys.map(keyRow).join('')}</ul>`
-            : emptyState('No keys yet. An app can read nothing until you create one.')}
-
-        <details class="mt-4 text-sm">
-            <summary class="inline-flex items-center min-h-[32px] cursor-pointer font-medium text-[color:var(--action-ink)]">How to connect an app</summary>
-            <div class="mt-3 space-y-4">
+    return `
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-1">
+            <h3 class="text-lg font-semibold">App keys</h3>
+            ${button('Create key', { action: 'apikey:create', size: 'sm' })}
+        </div>
+        <p class="text-[13px] ink-3 mb-6">Read-only. It can't record or move anything.</p>
+        ${rows ? `<ul class="hairline-b">${rows}</ul>` : '<p class="hairline-t hairline-b py-4 text-[13px] ink-3">No keys yet.</p>'}
+        <details class="mt-6">
+            <summary class="inline-flex items-center min-h-[32px] cursor-pointer text-[13px] font-medium text-[color:var(--action-ink)]">How to connect an app</summary>
+            <div class="mt-3 space-y-4 text-[13px]">
                 <div>
-                    <p class="font-semibold">AI assistants (MCP)</p>
-                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Server link (click to copy):</p>
+                    <p class="font-semibold text-[15px]">AI assistants (MCP)</p>
                     <div class="mt-1">${linkChip(mcpUrl)}</div>
-                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-2">Send your key in the header <span class="font-mono">Authorization: Bearer &lt;key&gt;</span>. In Claude Code:</p>
+                    <p class="ink-3 mt-2">Send the key as <span class="font-mono">Authorization: Bearer &lt;key&gt;</span>. In Claude Code:</p>
                     ${codeBlock(`claude mcp add --transport http trea ${mcpUrl} --header "Authorization: Bearer YOUR_KEY"`)}
                 </div>
                 <div>
-                    <p class="font-semibold">Other apps (REST)</p>
-                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Every figure has its own address. The full list is at <span class="font-mono">${escapeHtml(origin)}/api/v1</span>.</p>
+                    <p class="font-semibold text-[15px]">Other apps (REST)</p>
+                    <p class="ink-3 mt-1">The full list is at <span class="font-mono">${escapeHtml(origin)}/api/v1</span>.</p>
                     ${codeBlock(`curl -H "Authorization: Bearer YOUR_KEY" ${origin}/api/v1/summary`)}
                 </div>
-                <p class="text-xs text-slate-500 dark:text-slate-400">Treat a key like a password. If it leaks, revoke it here and the app loses access straight away.</p>
             </div>
-        </details>`, { className: 'mt-8' });
+        </details>`;
 }
 
-export function render() {
-    if (!can('settings.manage')) {
-        return `${pageTitle('Connections')}
-            ${card(emptyState('Only someone who can change org settings can manage connections.'))}`;
-    }
-
-    const active = (state.connections ?? [])
-        .filter((c) => c.status !== 'removed')
-        .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-
-    const groups = [
-        ['Ready', PROVIDERS.filter((p) => p.status === 'live')],
-        ['Ready, check first payments', PROVIDERS.filter((p) => p.status === 'beta')],
-        ['Statement import', PROVIDERS.filter((p) => p.status === 'import')]
-    ];
-
-    return `
-        ${pageTitle('Connections', 'Record payments from the tools that hold your money. Trea reads events only. It never moves money.')}
-        ${state.session?.demo ? `<p class="text-[15px] ink-2 -mt-4 mb-8">The demo cannot connect. You can read every provider's steps below.</p>` : ''}
-
-        ${active.length ? `<div class="mb-12">${active.map(connectionCard).join('')}<div class="hairline-t"></div></div>` : ''}
-
-        ${card(`
-            ${sectionHeader('Add a connection', 'Create a link, paste it into the provider, then add your keys.')}
-            ${groups.map(([title, list]) => `
-                <h4 class="text-xs font-medium uppercase tracking-[0.04em] ink-3 mt-8 mb-2 first:mt-0">${escapeHtml(title)} <span class="tabular-nums">· ${list.length}</span></h4>
-                <ul class="hairline-b">${list.map(providerTile).join('')}</ul>`).join('')}
-        `)}
-
-        ${appsCard()}`;
+export function renderKeyDialog(id) {
+    const k = (state.apiKeys ?? []).find((x) => x.id === id);
+    if (!k) return '';
+    const line = (label, value) => `<div class="hairline-t py-3"><p class="text-[13px] ink-3">${escapeHtml(label)}</p><p class="text-[15px] mt-0.5 break-words">${value}</p></div>`;
+    return panel(k.name, 'App key', `
+        ${line('Can read', escapeHtml((k.scopes ?? []).map(scopeLabel).join(', ') || 'Nothing'))}
+        ${line('Created', escapeHtml(`${k.createdAtMs ? fmtDate(k.createdAtMs) : ''}${k.createdBy ? ' by ' + k.createdBy : ''}`))}
+        ${line('Last used', k.lastUsedAtMs ? relativeTime(k.lastUsedAtMs) : 'Not used yet')}
+        ${k.hint ? line('Ends in', `<span class="font-mono">${escapeHtml(k.hint)}</span>`) : ''}
+        <div class="hairline-t"></div>
+        <div class="flex flex-wrap gap-2 mt-5">
+            <button type="button" data-action="apikey:revoke" data-id="${escapeHtml(k.id)}"
+                class="min-h-[40px] px-4 rounded-[10px] text-rose-700 dark:text-rose-400 hover:bg-[color:var(--hairline)] mr-auto">Revoke</button>
+            <button type="button" data-action="panel:close" class="min-h-[40px] px-4 rounded-[10px] border border-[color:var(--edge)] hover:bg-[color:var(--hairline)]">Close</button>
+        </div>`);
 }
-
-export const view = { id: 'connections', label: 'Connections', render };

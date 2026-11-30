@@ -1,128 +1,176 @@
 /**
  * Members: who contributes, what they have paid, and who is behind.
  *
- * The arrears table is the reason this screen exists. Everything else a
- * treasurer can reconstruct from the ledger; "who has not paid since March" is
- * the question that otherwise gets answered by hand every month.
+ * The list answers "who is behind" on each row, so there is no separate
+ * arrears table. Each member has their own page (#members/email) with their
+ * entries and the actions that apply to them.
  */
 import { state } from '../../core/state.js';
 import { escapeHtml } from '../../core/dom.js';
 import { fmt } from '../../core/money.js';
-import { monthLabel, fmtDate } from '../../core/time.js';
+import { fmtDate } from '../../core/time.js';
 import { can } from '../../core/rbac.js';
 import { effectiveStatus, effectiveMs, sortByTime, withRunningBalance, STATUS } from '../../data/ledger.js';
 import { memberSummaries, arrearsReport } from '../../features/analytics.js';
-import {
-    card, sectionHeader, pageTitle, button, table, row, badge, statusBadge,
-    amountCell, emptyState, field, input
-} from '../components.js';
+import { pageTitle, button, statusDot, emptyState, listRow, showToggle, select } from '../components.js';
 
-function addMemberCard() {
-    if (!can('member.manage')) return '';
-    return card(`
-        ${sectionHeader('Add a member', 'Email is the identifier - it links every credit to one person.')}
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-            <div>${field('Email', input({ id: 'new-user-email', type: 'email', placeholder: 'name@example.org' }))}</div>
-            <div>${field('Full name', input({ id: 'new-user-name', placeholder: 'Ada Nwosu' }))}</div>
-            <div>${field('Monthly dues', input({ id: 'new-user-dues', type: 'number', placeholder: '0.00', attrs: 'min="0" step="0.01"' }))}</div>
-            <div class="mb-3">${button('Add member', { action: 'member:add', size: 'lg' })}</div>
-        </div>`);
+let query = '';
+let filter = 'active';
+let showArchived = false;
+
+export function setSearch(value) { query = String(value ?? ''); }
+export function setFilter(value) { filter = ['active', 'archived', 'behind'].includes(value) ? value : 'active'; }
+export function toggleArchived() { showArchived = !showArchived; }
+
+function arrearsByEmail() {
+    return new Map(arrearsReport().map((a) => [a.email, a]));
 }
 
-function arrearsCard() {
-    const arrears = arrearsReport();
-    if (arrears.length === 0) {
-        return card(`${sectionHeader('Dues', 'Every member with a dues schedule is up to date.')}`);
-    }
-
-    const rows = arrears.map((a) => row([
-        `<span class="font-medium">${escapeHtml(a.name)}</span>
-         <p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(a.email)}</p>`,
-        badge(`${a.missedCount} month${a.missedCount === 1 ? '' : 's'}`, a.missedCount > 2 ? 'danger' : 'pending'),
-        `<span class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(a.missedMonths.slice(-4).map(monthLabel).join(', '))}${a.missedMonths.length > 4 ? '…' : ''}</span>`,
-        `<span class="font-semibold tabular-nums text-rose-600 dark:text-rose-400">${escapeHtml(fmt(a.owedMinor))}</span>`
-    ]));
-
-    const total = arrears.reduce((s, a) => s + a.owedMinor, 0);
-    return card(`
-        ${sectionHeader(`${arrears.length} member${arrears.length === 1 ? '' : 's'} behind on dues`,
-            `${fmt(total)} outstanding. A month counts as missed when no credit was recorded for that member in it.`)}
-        ${table({ headers: ['Member', 'Behind by', 'Months missed', 'Owed'], rows })}`);
+function behindText(a) {
+    return `Behind ${a.missedCount} month${a.missedCount === 1 ? '' : 's'} · ${fmt(a.owedMinor)} owed`;
 }
 
-function membersTable() {
-    const summaries = memberSummaries();
-    if (summaries.length === 0) {
-        return card(emptyState('No members yet.'));
-    }
-
-    const rows = summaries.map((m) => {
-        const archived = m.status === 'archived';
-        return row([
-            `<button data-action="member:open" data-email="${escapeHtml(m.email)}"
-                class="text-left font-medium hover:text-blue-600 dark:hover:text-blue-400">
-                ${escapeHtml(m.name ?? m.email)}
-             </button>
-             <p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(m.email)}</p>`,
-            archived ? badge('Archived', 'void') : badge('Active', 'active'),
-            `<span class="text-xs tabular-nums">${escapeHtml(m.duesMonthlyMinor ? fmt(m.duesMonthlyMinor) : '-')}</span>`,
-            amountCell(m.totalMinor),
-            `<span class="text-xs text-slate-500 dark:text-slate-400">${m.count} entr${m.count === 1 ? 'y' : 'ies'}${m.lastMs ? ' · ' + escapeHtml(fmtDate(m.lastMs)) : ''}</span>`,
-            `<div class="flex gap-1 justify-end flex-wrap">
-                ${can('data.export') ? button('Statement', { action: 'member:statement', data: { email: m.email }, tone: 'ghost', size: 'sm' }) : ''}
-                ${can('member.manage') ? button('Edit', { action: 'member:edit', data: { email: m.email }, tone: 'ghost', size: 'sm' }) : ''}
-                ${can('member.manage') && !archived ? button('Archive', { action: 'member:archive', data: { email: m.email }, tone: 'danger', size: 'sm' }) : ''}
-            </div>`
-        ], { className: archived ? 'opacity-60' : '' });
+function memberRow(m, arrears) {
+    const archived = m.status === 'archived';
+    const behind = arrears.get(m.email);
+    const middle = [
+        m.duesMonthlyMinor ? `${fmt(m.duesMonthlyMinor)} a month` : 'No dues',
+        `${fmt(m.totalMinor)} contributed`
+    ].join(' · ');
+    const details = `${escapeHtml(m.email)}${behind ? ` · <span class="text-amber-700 dark:text-amber-400">${escapeHtml(behindText(behind))}</span>` : ''}`;
+    return listRow({
+        title: m.name ?? m.email,
+        details,
+        right: `<span class="hidden md:inline text-[13px] ink-2 tabular-nums">${escapeHtml(middle)}</span>
+            <span class="w-24 flex justify-end">${archived ? statusDot('Archived', 'void') : statusDot('Active', 'active')}</span>`,
+        action: 'nav',
+        data: { target: 'members/' + encodeURIComponent(m.email) },
+        className: archived ? 'opacity-60' : ''
     });
-
-    return card(`
-        ${sectionHeader('All members', 'Click a name to see their full ledger.')}
-        ${table({ headers: ['Member', 'Status', 'Dues', 'Contributed', 'Activity', ''], rows })}`);
 }
 
-/** Detail panel for one member - rendered into `#member-detail` on demand. */
-export function renderMemberDetail(email) {
-    const member = state.members.find((m) => (m.email ?? m.id) === email);
-    if (!member) return '';
+function listView() {
+    const all = memberSummaries();
+    const arrears = arrearsByEmail();
+    const active = all.filter((m) => m.status !== 'archived');
+    const archived = all.filter((m) => m.status === 'archived');
+    const q = query.trim().toLowerCase();
+    const match = (m) => !q || `${m.name ?? ''} ${m.email}`.toLowerCase().includes(q);
 
-    const theirs = state.transactions.filter((tx) => tx.userId === email);
-    if (theirs.length === 0) {
-        return card(`${sectionHeader(`${member.name ?? email}'s ledger`)}${emptyState('No transactions recorded for this member yet.')}`);
+    let rows;
+    let tail = '';
+    if (filter === 'archived') rows = archived.filter(match);
+    else if (filter === 'behind') rows = active.filter((m) => arrears.has(m.email)).filter(match);
+    else {
+        rows = active.filter(match);
+        const hidden = archived.filter(match);
+        if (hidden.length) {
+            tail = showArchived
+                ? `<ul class="hairline-b mt-6">${hidden.map((m) => memberRow(m, arrears)).join('')}</ul>${showToggle('Hide archived', 'members:archived')}`
+                : showToggle(`Show ${hidden.length} archived`, 'members:archived');
+        }
     }
 
-    const ascending = withRunningBalance(sortByTime(theirs, 'asc'));
-    const rows = ascending.slice().reverse().map((tx) => row([
-        `<span class="text-xs whitespace-nowrap">${escapeHtml(fmtDate(effectiveMs(tx)))}</span>`,
-        `<span>${escapeHtml(tx.reason || tx.category || tx.type)}</span>`,
-        amountCell(tx.amountMinor ?? 0, { muted: !tx.counted }),
-        `<span class="tabular-nums text-xs ${tx.counted ? '' : 'text-slate-400'}">${escapeHtml(fmt(tx.runningMinor))}</span>`,
-        statusBadge(effectiveStatus(tx))
-    ]));
+    const tools = all.length ? `<div class="flex flex-wrap gap-2 mb-6 max-w-[560px]">
+        <input id="member-search" type="search" class="control flex-1 min-w-[12rem]" placeholder="Search by name or email"
+            aria-label="Search members" value="${escapeHtml(query)}" autocomplete="off">
+        <div class="w-[11rem]">${select({ id: 'member-filter', value: filter, attrs: 'aria-label="Show"', options: [
+            { value: 'active', label: 'Active' },
+            { value: 'behind', label: `Behind on dues${arrears.size ? ` (${arrears.size})` : ''}` },
+            { value: 'archived', label: 'Archived' }
+        ] })}</div>
+    </div>` : '';
 
-    const total = ascending[ascending.length - 1].runningMinor;
+    let body;
+    if (!all.length) {
+        body = emptyState('No members yet.', can('member.manage') ? button('Add member', { action: 'member:new', size: 'sm' }) : '');
+    } else if (!rows.length) {
+        body = `<p class="hairline-t hairline-b py-4 text-[15px] ink-2">Nothing matches.</p>${tail}`;
+    } else {
+        body = `<ul class="hairline-b">${rows.map((m) => memberRow(m, arrears)).join('')}</ul>${tail}`;
+    }
+
+    const owed = [...arrears.values()].reduce((s, a) => s + a.owedMinor, 0);
+    const summary = [
+        `${active.length} active`,
+        archived.length ? `${archived.length} archived` : '',
+        arrears.size ? `${arrears.size} behind · ${fmt(owed)} owed` : ''
+    ].filter(Boolean).join(' · ');
+
+    return `
+        ${pageTitle('Members', summary, can('member.manage') ? button('Add member', { action: 'member:new' }) : '')}
+        ${tools}
+        ${body}`;
+}
+
+/* ------------------------------------------------------- Member page */
+
+function memberPage(email) {
+    const member = state.members.find((m) => (m.email ?? m.id) === email);
+    const back = `<button type="button" data-action="nav" data-target="members"
+        class="inline-flex items-center gap-1 min-h-[32px] mb-4 text-[13px] font-medium text-[color:var(--action-ink)] hover:underline">
+        <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Members</button>`;
+    if (!member) {
+        return `${back}${pageTitle('Member not found')}${emptyState('This member is not on the list.')}`;
+    }
+
+    const archived = member.status === 'archived';
+    const behind = arrearsByEmail().get(email);
+    const theirs = state.transactions.filter((tx) => tx.userId === email);
+    const ascending = withRunningBalance(sortByTime(theirs, 'asc'));
+    const total = ascending.length ? ascending[ascending.length - 1].runningMinor : 0;
     const counted = theirs.filter((tx) => effectiveStatus(tx) === STATUS.ACTIVE).length;
 
-    return card(`
-        ${sectionHeader(`${member.name ?? email}'s ledger`,
-            `${fmt(total)} contributed across ${counted} published entr${counted === 1 ? 'y' : 'ies'}`,
-            [
-                can('data.export') ? button('Export statement', { action: 'member:statement', data: { email }, tone: 'ghost', size: 'sm' }) : '',
-                button('Close', { action: 'member:close', tone: 'ghost', size: 'sm' })
-            ].join(''))}
-        ${table({ headers: ['Date', 'Detail', 'Amount', 'Running total', 'Status'], rows })}`);
+    const actions = [
+        can('data.export') && theirs.length ? button('Export statement', { action: 'member:statement', data: { email }, tone: 'ghost', size: 'sm' }) : '',
+        can('member.manage') ? button('Edit', { action: 'member:edit', data: { email }, tone: 'ghost', size: 'sm' }) : '',
+        can('member.manage') && !archived ? button('Archive', { action: 'member:archive', data: { email }, tone: 'ghost', size: 'sm' }) : ''
+    ].join('');
+
+    const subtitle = [
+        email,
+        member.duesMonthlyMinor ? `${fmt(member.duesMonthlyMinor)} a month` : 'No dues',
+        archived ? 'Archived' : ''
+    ].filter(Boolean).join(' · ');
+
+    const word = {
+        [STATUS.PENDING]: ['Correctable', 'pending'],
+        [STATUS.HELD]: ['Waiting for approval', 'held'],
+        [STATUS.ACTIVE]: ['Counted', 'active'],
+        [STATUS.VOID]: ['Void', 'void']
+    };
+    const rows = ascending.slice().reverse().map((tx) => {
+        const status = effectiveStatus(tx);
+        const [label, tone] = word[status] ?? word[STATUS.ACTIVE];
+        return listRow({
+            title: tx.reason || tx.category || tx.type,
+            details: escapeHtml([tx.category, fmtDate(effectiveMs(tx)), tx.editCount ? `corrected ${tx.editCount}×` : ''].filter(Boolean).join(' · ')),
+            right: `<span class="text-right">
+                    <span class="block text-[15px] font-semibold tabular-nums">${escapeHtml(fmt(tx.amountMinor ?? 0, { showSign: true }))}</span>
+                    <span class="block text-[13px] ink-3 tabular-nums">${escapeHtml(fmt(tx.runningMinor))}</span>
+                </span>
+                <span class="hidden sm:flex w-36 justify-end">${statusDot(label, tone)}</span>`,
+            action: 'ledger:open',
+            data: { id: tx.id },
+            className: status === STATUS.VOID ? 'opacity-60' : ''
+        });
+    }).join('');
+
+    return `
+        ${back}
+        ${pageTitle(member.name ?? email, subtitle, actions)}
+        <div class="hairline-t hairline-b py-5 mb-10 grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-4">
+            <div><p class="text-[13px] ink-3">Contributed</p><p class="text-lg font-semibold tabular-nums mt-0.5">${escapeHtml(fmt(total))}</p></div>
+            <div><p class="text-[13px] ink-3">Counted entries</p><p class="text-lg font-semibold tabular-nums mt-0.5">${counted}</p></div>
+            <div><p class="text-[13px] ink-3">Dues</p><p class="text-lg font-semibold tabular-nums mt-0.5 ${behind ? 'text-amber-700 dark:text-amber-400' : ''}">${escapeHtml(behind ? behindText(behind) : 'Up to date')}</p></div>
+        </div>
+        <h3 class="text-lg font-semibold tracking-[-0.01em] mb-2">Entries</h3>
+        ${rows ? `<ul class="hairline-b">${rows}</ul>` : emptyState('Nothing recorded for this member yet.')}`;
 }
 
 export function render() {
-    const active = state.members.filter((m) => m.status !== 'archived').length;
-    return `
-        ${pageTitle('Members', `${active} active · ${state.members.length - active} archived`)}
-        ${addMemberCard()}
-        <div id="member-detail" class="my-6"></div>
-        <div class="flex flex-col gap-12 mt-6">
-            ${membersTable()}
-            ${arrearsCard()}
-        </div>`;
+    const email = state.ui.sub;
+    return email ? memberPage(email) : listView();
 }
 
 export const view = { id: 'members', label: 'Members', render };

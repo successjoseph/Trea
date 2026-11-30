@@ -1,159 +1,203 @@
 /**
- * The roles console - owner-only.
+ * Access: who can sign in, and what they may do.
  *
- * Shows the permission matrix as a grid rather than a list of role names,
- * because "what can a trustee actually do?" is the question owners ask, and a
- * role name alone never answers it. Per-person overrides are rendered against
- * the same grid so a granted extra reads as an exception, not a mystery.
+ * People and their invite passcodes share one list. Clicking a person opens a
+ * dialog with their role, their permission switches, Suspend and Revoke. The
+ * role matrix sits behind "Compare roles".
  */
 import { state } from '../../core/state.js';
 import { escapeHtml } from '../../core/dom.js';
-import { fmtDateTime } from '../../core/time.js';
+import { fmtDate, fmtDateTime } from '../../core/time.js';
 import {
     ROLES, ROLE_LABELS, ROLE_DESCRIPTIONS, PERMISSIONS,
     basePermissions, effectivePermissions, can, isOwner
 } from '../../core/rbac.js';
-import {
-    card, sectionHeader, pageTitle, button, table, row, badge, emptyState
-} from '../components.js';
+import { ASSIGNABLE_ROLES } from '../../features/people.js';
+import { pageTitle, button, statusDot, listRow, showToggle } from '../components.js';
 
-const ROLE_TONE = { owner: 'danger', admin: 'info', trustee: 'held', viewer: 'neutral' };
+let showExpired = false;
+export function toggleExpired() { showExpired = !showExpired; }
 
-function matrixCard() {
-    const roles = Object.values(ROLES);
-    const header = ['Permission', ...roles.map((r) => ROLE_LABELS[r])];
+const ROLE_ORDER = { owner: 0, admin: 1, trustee: 2, viewer: 3 };
+const closeIcon = `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
 
-    const rows = Object.entries(PERMISSIONS).map(([key, label]) => row([
-        `<span class="text-sm">${escapeHtml(label)}</span>
-         <p class="text-[11px] font-mono text-slate-400">${escapeHtml(key)}</p>`,
-        ...roles.map((r) => {
-            const has = basePermissions(r).includes(key);
-            return `<span class="text-base ${has ? 'text-emerald-600' : 'text-slate-300 dark:text-slate-600'}"
-                title="${escapeHtml(ROLE_LABELS[r])} ${has ? 'can' : 'cannot'} ${escapeHtml(label.toLowerCase())}">
-                ${has ? '&#10003;' : '&middot;'}</span>`;
-        })
-    ]));
-
-    const legend = Object.values(ROLES).map((r) => `
-        <div class="flex-1 min-w-[12rem]">
-            <p class="text-sm font-bold">${badge(ROLE_LABELS[r], ROLE_TONE[r])}</p>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">${escapeHtml(ROLE_DESCRIPTIONS[r])}</p>
-        </div>`).join('');
-
-    return card(`
-        ${sectionHeader('What each role can do',
-            'This grid is the same matrix enforced in the Firestore security rules. The browser copy is convenience; the server copy is the one that counts.')}
-        <div class="flex flex-wrap gap-4 mb-5">${legend}</div>
-        ${table({ headers: header, rows })}`);
+function panel(title, eyebrow, body, width = 'max-w-lg') {
+    return `<div class="surface-overlay rounded-[14px] w-full ${width} p-6 my-8" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+        <div class="flex items-start justify-between gap-4 mb-4">
+            <div class="min-w-0">
+                ${eyebrow ? `<p class="text-[13px] ink-3">${escapeHtml(eyebrow)}</p>` : ''}
+                <h3 id="panel-title" class="text-lg font-semibold mt-0.5 break-words">${escapeHtml(title)}</h3>
+            </div>
+            <button type="button" data-action="panel:close" class="icon-btn shrink-0" aria-label="Close">${closeIcon}</button>
+        </div>
+        ${body}
+    </div>`;
 }
 
-function overrideSummary(person) {
-    const extra = (person.grants ?? []).filter((g) => PERMISSIONS[g]);
-    const removed = (person.denies ?? []).filter((d) => PERMISSIONS[d]);
-    if (extra.length === 0 && removed.length === 0) {
-        return '<span class="text-xs text-slate-400">Role defaults</span>';
-    }
-    return [
-        ...extra.map((g) => `<span class="inline-block text-[11px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 mr-1 mb-1">+ ${escapeHtml(PERMISSIONS[g])}</span>`),
-        ...removed.map((d) => `<span class="inline-block text-[11px] px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/40 text-rose-800 dark:text-rose-200 mr-1 mb-1">− ${escapeHtml(PERMISSIONS[d])}</span>`)
-    ].join('');
-}
+const overrideCount = (p) =>
+    (p.grants ?? []).filter((g) => PERMISSIONS[g]).length + (p.denies ?? []).filter((d) => PERMISSIONS[d]).length;
 
-function peopleCard() {
-    const people = state.roles.slice().sort((a, b) => {
-        const order = { owner: 0, admin: 1, trustee: 2, viewer: 3 };
-        return (order[a.role] ?? 9) - (order[b.role] ?? 9)
-            || String(a.name ?? a.email).localeCompare(String(b.name ?? b.email));
+const passcodeLive = (p) => p.status === 'pending' && p.expiresAtMs > Date.now();
+
+/* --------------------------------------------------------------- List */
+
+function personRow(p) {
+    const email = p.email ?? p.id;
+    const self = email === state.session?.email;
+    const suspended = p.status === 'suspended';
+    const n = overrideCount(p);
+    const details = [
+        ROLE_LABELS[p.role] ?? p.role,
+        p.createdAtMs ? `Added ${fmtDate(p.createdAtMs)}` : '',
+        n ? `${n} override${n === 1 ? '' : 's'}` : '',
+        p.name ? email : ''
+    ].filter(Boolean).join(' · ');
+    return listRow({
+        title: (p.name ?? email) + (self ? ' (you)' : ''),
+        details: escapeHtml(details),
+        right: statusDot(suspended ? 'Suspended' : 'Active', suspended ? 'danger' : 'active'),
+        action: isOwner() && !self ? 'person:open' : '',
+        data: { email },
+        className: suspended ? 'opacity-60' : ''
     });
+}
 
-    if (people.length === 0) {
-        return card(`${sectionHeader('People with access')}
-            ${emptyState('Nobody else has joined yet. Invite people with a passcode.',
-                isOwner() ? button('Add the first person', { action: 'people:invite' }) : '')}`);
-    }
-
-    const rows = people.map((p) => {
-        const email = p.email ?? p.id;
-        const self = email === state.session?.email;
-        const suspended = p.status === 'suspended';
-        const count = effectivePermissions({ ...p, status: p.status }).size;
-
-        return row([
-            `<span class="font-medium">${escapeHtml(p.name ?? email)}${self ? ' <span class="text-xs text-slate-400">(you)</span>' : ''}</span>
-             <p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(email)}</p>`,
-            badge(ROLE_LABELS[p.role] ?? p.role, ROLE_TONE[p.role] ?? 'neutral'),
-            `<div class="max-w-xs">${overrideSummary(p)}</div>`,
-            `<span class="text-xs text-slate-500 dark:text-slate-400">${count} permission${count === 1 ? '' : 's'}</span>`,
-            suspended ? badge('Suspended', 'danger') : badge('Active', 'active'),
-            `<span class="text-xs text-slate-400">${escapeHtml(p.invitedBy ? 'by ' + p.invitedBy : '')}<br>${escapeHtml(p.createdAtMs ? fmtDateTime(p.createdAtMs) : '')}</span>`,
-            self || !isOwner() ? '<span class="text-xs text-slate-400">-</span>' : `
-                <div class="flex gap-1 justify-end flex-wrap">
-                    ${button('Role', { action: 'people:role', data: { email }, tone: 'ghost', size: 'sm' })}
-                    ${button('Permissions', { action: 'people:perms', data: { email }, tone: 'ghost', size: 'sm' })}
-                    ${button(suspended ? 'Reinstate' : 'Suspend', { action: 'people:suspend', data: { email, on: suspended ? '0' : '1' }, tone: 'ghost', size: 'sm' })}
-                    ${button('Revoke', { action: 'people:revoke', data: { email }, tone: 'danger', size: 'sm' })}
-                </div>`
-        ], { className: suspended ? 'opacity-60' : '' });
+function passcodeRow(p) {
+    const live = passcodeLive(p);
+    const [word, tone] = p.status === 'used' ? ['Joined', 'active']
+        : p.status === 'revoked' ? ['Revoked', 'void']
+            : live ? ['Waiting', 'pending'] : ['Expired', 'void'];
+    return listRow({
+        title: p.boundEmail ?? '',
+        details: escapeHtml(`${ROLE_LABELS[p.role] ?? p.role} · Passcode · ${live ? 'Expires' : 'Expired'} ${fmtDateTime(p.expiresAtMs)}`),
+        right: statusDot(word, tone),
+        action: live ? 'passcode:open' : '',
+        data: { hash: p.hash },
+        className: live ? '' : 'opacity-60'
     });
-
-    return card(`
-        ${sectionHeader('People with access',
-            'Separate from members. Someone here can sign in and act; a member is simply someone whose money is tracked.',
-            isOwner() ? button('Grant access', { action: 'people:invite', size: 'sm' }) : '')}
-        ${table({ headers: ['Person', 'Role', 'Overrides', 'Effective', 'Status', 'Added', ''], rows })}`);
 }
 
-function passcodeStatus(p) {
-    if (p.status === 'used') return badge('Used', 'active');
-    if (p.status === 'revoked') return badge('Revoked', 'neutral');
-    if (p.expiresAtMs <= Date.now()) return badge('Expired', 'neutral');
-    return badge('Waiting', 'pending');
-}
-
-function passcodeCard() {
-    const rows = state.passcodes.map((p) => {
-        const live = p.status === 'pending' && p.expiresAtMs > Date.now();
-        return row([
-            `<span class="text-sm">${escapeHtml(p.boundEmail ?? '')}</span>`,
-            badge(ROLE_LABELS[p.role] ?? p.role, ROLE_TONE[p.role] ?? 'neutral'),
-            passcodeStatus(p),
-            `<span class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(fmtDateTime(p.expiresAtMs))}</span>`,
-            live ? button('Revoke', { action: 'passcode:revoke', data: { hash: p.hash }, tone: 'danger', size: 'sm' }) : '<span class="text-xs text-slate-400">-</span>'
-        ]);
-    });
-
-    return card(`
-        ${sectionHeader('Invite passcodes',
-            'A passcode is shown once, works once, and only for the email it was made for. It expires 35 minutes after it is created.')}
-        ${rows.length === 0
-            ? emptyState('No passcodes yet. Use Grant access to invite someone.')
-            : table({ headers: ['Email', 'Role', 'Status', 'Expires', ''], rows })}`);
-}
-
-function selfCard() {
-    const mine = Array.from(effectivePermissions());
-    return card(`
-        ${sectionHeader('Your access',
-            `Signed in as ${state.session?.email} · ${ROLE_LABELS[state.session?.role] ?? 'unknown role'}`)}
-        <div class="flex flex-wrap gap-1.5">
-            ${mine.length === 0
-                ? '<span class="text-sm ink-3">Read-only - you can view but not change anything.</span>'
-                : mine.map((p) => `<span class="text-[11px] px-2 py-0.5 rounded bg-slate-500/15">${escapeHtml(PERMISSIONS[p] ?? p)}</span>`).join('')}
-        </div>`);
+function selfLine() {
+    const role = ROLE_LABELS[state.session?.role] ?? 'unknown role';
+    return `<p class="text-[15px] ink-2 mb-8">You're ${/^[aeiou]/i.test(role) ? 'an' : 'a'} ${escapeHtml(role)} ·
+        <button type="button" data-action="access:mine" class="font-medium text-[color:var(--action-ink)] hover:underline">See what you can do</button>
+        · <button type="button" data-action="access:compare" class="font-medium text-[color:var(--action-ink)] hover:underline">Compare roles</button></p>`;
 }
 
 export function render() {
     if (!can('roles.manage')) {
-        return `${pageTitle('Access')}${selfCard()}<div class="mt-6">${matrixCard()}</div>`;
+        return `${pageTitle('Access')}${selfLine()}`;
     }
+
+    const people = state.roles.slice().sort((a, b) =>
+        (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9)
+        || String(a.name ?? a.email).localeCompare(String(b.name ?? b.email)));
+    const passcodes = (state.passcodes ?? []).slice().sort((a, b) => (b.expiresAtMs ?? 0) - (a.expiresAtMs ?? 0));
+    const waiting = passcodes.filter(passcodeLive);
+    const old = passcodes.filter((p) => !passcodeLive(p));
+
+    const rows = [...waiting.map(passcodeRow), ...people.map(personRow)].join('');
+    const tail = old.length
+        ? (showExpired
+            ? `<ul class="hairline-b mt-6">${old.map(passcodeRow).join('')}</ul>${showToggle('Hide old passcodes', 'access:expired')}`
+            : showToggle(`Show ${old.length} expired or used`, 'access:expired'))
+        : '';
+
+    const summary = [
+        `${people.length} ${people.length === 1 ? 'person' : 'people'}`,
+        waiting.length ? `${waiting.length} invite${waiting.length === 1 ? '' : 's'} waiting` : ''
+    ].filter(Boolean).join(' · ');
+
     return `
-        ${pageTitle('Access control', 'Who can sign in, and exactly what they may do.')}
-        <div class="space-y-6">
-            ${peopleCard()}
-            ${passcodeCard()}
-            ${selfCard()}
-            ${matrixCard()}
+        ${pageTitle('Access', summary, isOwner() ? button('Grant access', { action: 'people:invite' }) : '')}
+        ${selfLine()}
+        ${rows ? `<ul class="hairline-b">${rows}</ul>` : `<p class="hairline-t hairline-b py-4 text-[13px] ink-3">Nobody else has access yet.</p>`}
+        ${tail}`;
+}
+
+/* ------------------------------------------------------------ Dialogs */
+
+/** Role select, permission switches, then Suspend and Revoke. `role` previews a different role. */
+export function renderPersonDialog(email, role = null) {
+    const p = state.roles.find((r) => (r.email ?? r.id) === email);
+    if (!p) return '';
+    const currentRole = role ?? p.role;
+    const base = new Set(basePermissions(currentRole));
+    const grants = new Set(p.grants ?? []);
+    const denies = new Set(p.denies ?? []);
+    const suspended = p.status === 'suspended';
+
+    const switches = Object.entries(PERMISSIONS).map(([key, label]) => {
+        const inRole = base.has(key);
+        const checked = inRole ? !denies.has(key) : grants.has(key);
+        return `<label class="hairline-t flex items-center justify-between gap-4 min-h-[44px] py-2 cursor-pointer">
+            <span class="min-w-0">
+                <span class="block text-[15px]">${escapeHtml(label)}</span>
+                ${inRole ? '' : '<span class="block text-[13px] ink-3">Not in this role</span>'}
+            </span>
+            <input type="checkbox" role="switch" data-perm-key="${escapeHtml(key)}" ${checked ? 'checked' : ''} class="w-5 h-5 shrink-0 accent-[color:var(--action)]">
+        </label>`;
+    }).join('');
+
+    const body = `
+        <label for="person-role" class="block text-[13px] ink-3 mb-1">Role</label>
+        <select id="person-role" data-email="${escapeHtml(email)}" class="control w-full mb-1">
+            ${ASSIGNABLE_ROLES.map((r) => `<option value="${r}"${r === currentRole ? ' selected' : ''}>${escapeHtml(ROLE_LABELS[r])}</option>`).join('')}
+        </select>
+        <p class="text-[13px] ink-3 mb-5">${escapeHtml(ROLE_DESCRIPTIONS[currentRole] ?? '')}</p>
+        <p class="text-[13px] ink-3 mb-1">Permissions</p>
+        <div class="max-h-[40vh] overflow-y-auto hairline-b mb-5">${switches}</div>
+        <div class="flex flex-wrap gap-2">
+            <button type="button" data-action="people:suspend" data-email="${escapeHtml(email)}" data-on="${suspended ? '0' : '1'}"
+                class="min-h-[40px] px-4 rounded-[10px] border border-[color:var(--edge)] hover:bg-[color:var(--hairline)]">${suspended ? 'Reinstate' : 'Suspend'}</button>
+            <button type="button" data-action="people:revoke" data-email="${escapeHtml(email)}"
+                class="min-h-[40px] px-4 rounded-[10px] text-rose-700 dark:text-rose-400 hover:bg-[color:var(--hairline)] mr-auto">Revoke</button>
+            <button type="button" data-action="panel:close" class="min-h-[40px] px-4 rounded-[10px] border border-[color:var(--edge)] hover:bg-[color:var(--hairline)]">Cancel</button>
+            <button type="button" data-action="person:save" data-email="${escapeHtml(email)}"
+                class="min-h-[40px] px-4 rounded-[10px] bg-[color:var(--action-fill)] text-white font-medium hover:brightness-90">Save</button>
         </div>`;
+    const status = suspended ? 'Suspended' : 'Active';
+    return panel(p.name ?? email, `${p.name ? email + ' · ' : ''}${status}`, body);
+}
+
+export function renderPasscodeDialog(hash) {
+    const p = (state.passcodes ?? []).find((x) => x.hash === hash);
+    if (!p) return '';
+    return panel(p.boundEmail ?? 'Passcode', 'Invite passcode', `
+        <p class="text-[15px] ink-2 mb-5">Joins as ${escapeHtml(ROLE_LABELS[p.role] ?? p.role)}. Works once, until ${escapeHtml(fmtDateTime(p.expiresAtMs))}.</p>
+        <div class="flex flex-wrap gap-2 justify-end">
+            <button type="button" data-action="passcode:revoke" data-hash="${escapeHtml(hash)}"
+                class="min-h-[40px] px-4 rounded-[10px] text-rose-700 dark:text-rose-400 hover:bg-[color:var(--hairline)] mr-auto">Revoke</button>
+            <button type="button" data-action="panel:close" class="min-h-[40px] px-4 rounded-[10px] border border-[color:var(--edge)] hover:bg-[color:var(--hairline)]">Close</button>
+        </div>`);
+}
+
+export function renderMineDialog() {
+    const mine = Array.from(effectivePermissions());
+    return panel('What you can do', ROLE_LABELS[state.session?.role] ?? '', mine.length
+        ? `<ul class="hairline-b">${mine.map((k) => `<li class="hairline-t py-2 text-[15px]">${escapeHtml(PERMISSIONS[k] ?? k)}</li>`).join('')}</ul>`
+        : '<p class="text-[15px] ink-2">You can look but not change anything.</p>');
+}
+
+export function renderCompareDialog() {
+    const roles = Object.values(ROLES);
+    const head = roles.map((r) => `<th scope="col" class="px-2 py-2 text-[13px] font-medium text-center">${escapeHtml(ROLE_LABELS[r])}</th>`).join('');
+    const rows = Object.entries(PERMISSIONS).map(([key, label]) => `<tr class="hairline-t">
+        <th scope="row" class="py-2 pr-3 text-[15px] font-normal text-left">${escapeHtml(label)}</th>
+        ${roles.map((r) => {
+            const has = basePermissions(r).includes(key);
+            return `<td class="px-2 text-center ${has ? 'text-[color:var(--status)]' : 'ink-3'}">
+                <span aria-hidden="true">${has ? '&#10003;' : '&middot;'}</span><span class="sr-only">${has ? 'Yes' : 'No'}</span></td>`;
+        }).join('')}
+    </tr>`).join('');
+    return panel('Compare roles', '', `
+        <div class="max-h-[60vh] overflow-auto">
+            <table class="w-full">
+                <thead class="sticky top-0 bg-[color:var(--overlay)]"><tr><th></th>${head}</tr></thead>
+                <tbody>${rows}</tbody>
+            </table>
+        </div>
+        <p class="text-[13px] ink-3 mt-4">The server enforces the same table.</p>`, 'max-w-2xl');
 }
 
 export const view = { id: 'access', label: 'Access', render };

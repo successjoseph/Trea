@@ -179,3 +179,70 @@ export function select({ id, options, value = '', attrs = '' }) {
 }
 
 export { fmt, escapeHtml };
+
+/* ------------------------------------------------- Shared list pieces */
+
+/**
+ * Tabs that live in the address (#view/tab), so a tab can be shared and the
+ * back button steps between them.
+ */
+export function tabs(view, items, current) {
+    return `<div class="flex gap-1 mb-8 overflow-x-auto overflow-y-hidden hairline-b" role="tablist" aria-label="Sections">
+        ${items.map((t) => {
+            const on = t.id === current;
+            return `<button type="button" role="tab" aria-selected="${String(on)}" data-action="nav" data-target="${escapeHtml(view + '/' + t.id)}"
+                class="relative min-h-[44px] px-3 text-[15px] font-medium whitespace-nowrap rounded-t-[6px] focus-visible:outline-offset-[-2px] ${on ? '' : 'ink-3 hover:text-[color:var(--ink)]'}">
+                ${escapeHtml(t.label)}${t.count ? ` <span class="tabular-nums ink-3">${escapeHtml(String(t.count))}</span>` : ''}
+                ${on ? '<span class="absolute left-2 right-2 bottom-0 h-0.5 rounded-full bg-[color:var(--action)]" aria-hidden="true"></span>' : ''}
+            </button>`;
+        }).join('')}
+    </div>`;
+}
+
+/** One Export button with a small menu. `first` adds items above the standard three. */
+export function exportMenu({ first = [], label = 'Export' } = {}) {
+    const items = [
+        ...first,
+        { action: 'export:workbook', label: 'Excel workbook' },
+        { action: 'export:csv', label: 'CSV ledger' },
+        { action: 'export:json', label: 'JSON backup' }
+    ];
+    return `<details class="relative inline-block" data-menu data-perm="data.export">
+        <summary class="inline-flex items-center gap-2 min-h-[32px] px-3 rounded-[10px] border border-[color:var(--edge)] text-sm font-medium cursor-pointer hover:bg-[color:var(--hairline)]">
+            ${escapeHtml(label)}<svg viewBox="0 0 24 24" class="w-4 h-4 ink-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="menu-pop surface-overlay" role="menu">
+            ${items.map((i) => `<button type="button" role="menuitem" data-action="${escapeHtml(i.action)}"
+                class="w-full text-left min-h-[40px] px-4 text-[15px] hover:bg-[color:var(--hairline)]">${escapeHtml(i.label)}</button>`).join('')}
+        </div>
+    </details>`;
+}
+
+/**
+ * A list row: title, faint details, and whatever sits on the right. With an
+ * action, the whole row is the button.
+ */
+export function listRow({ title, details = '', right = '', action = '', data = {}, className = '', titleHtml = '' }) {
+    const attrs = Object.entries(data).map(([k, v]) => ` data-${escapeHtml(k)}="${escapeHtml(v)}"`).join('');
+    const inner = `<span class="min-w-0 flex-1">
+            <span class="block text-[15px] font-semibold truncate">${titleHtml || escapeHtml(title)}</span>
+            ${details ? `<span class="block text-[13px] ink-3 truncate">${details}</span>` : ''}
+        </span>
+        ${right ? `<span class="shrink-0 flex items-center gap-3">${right}</span>` : ''}`;
+    return action
+        ? `<li class="hairline-t ${className}"><button type="button" data-action="${escapeHtml(action)}"${attrs}
+            class="w-[calc(100%+1rem)] -mx-2 px-2 py-3 min-h-[56px] text-left rounded-[10px] flex items-center gap-4 hover:bg-[color:var(--hairline)] focus-visible:outline-offset-[-2px]">${inner}</button></li>`
+        : `<li class="hairline-t py-3 min-h-[56px] flex items-center gap-4 ${className}">${inner}</li>`;
+}
+
+/** "Show N archived" and the like: a quiet toggle under a list. */
+export function showToggle(label, action, data = {}) {
+    const attrs = Object.entries(data).map(([k, v]) => ` data-${escapeHtml(k)}="${escapeHtml(v)}"`).join('');
+    return `<button type="button" data-action="${escapeHtml(action)}"${attrs}
+        class="mt-4 min-h-[32px] text-[13px] font-medium text-[color:var(--action-ink)] hover:underline">${escapeHtml(label)}</button>`;
+}
+
+/** A faint one-liner under a page title or above a list. */
+export function faint(text) {
+    return `<p class="text-[13px] ink-3 mb-6 max-w-[70ch]">${escapeHtml(text)}</p>`;
+}

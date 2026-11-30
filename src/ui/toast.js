@@ -111,7 +111,7 @@ export function confirmDialog({
 }
 
 /** Small form modal. `fields` is [{name,label,type,value,options,required}]. */
-export function formDialog({ title, fields = [], submitLabel = 'Save' }) {
+export function formDialog({ title, fields = [], submitLabel = 'Save', extraLabel = '' }) {
     return new Promise((resolve) => {
         const overlay = document.createElement('div');
         overlay.className = 'fixed inset-0 z-[110] bg-black/60 flex items-center justify-center p-4 overflow-y-auto';
@@ -146,7 +146,8 @@ export function formDialog({ title, fields = [], submitLabel = 'Save' }) {
             '<div class="surface-overlay rounded-[14px] max-w-lg w-full p-6 my-8" role="dialog" aria-modal="true">',
             '<h3 class="text-lg font-bold mb-4">', escapeHtml(title), '</h3>',
             '<form id="fd-form">', inputs,
-            '<div class="flex justify-end gap-2 mt-4">',
+            '<div class="flex flex-wrap justify-end gap-2 mt-4">',
+            extraLabel ? '<button type="button" data-role="extra" class="min-h-[40px] px-4 rounded-[10px] text-rose-700 dark:text-rose-400 hover:bg-[color:var(--hairline)] mr-auto">' + escapeHtml(extraLabel) + '</button>' : '',
             '<button type="button" data-role="cancel" class="min-h-[40px] px-4 rounded-[10px] border border-[color:var(--edge)] hover:bg-[color:var(--hairline)]">Cancel</button>',
             '<button type="submit" class="min-h-[40px] px-4 rounded-[10px] bg-[color:var(--action-fill)] text-white font-medium hover:brightness-90">', escapeHtml(submitLabel), '</button>',
             '</div></form></div>'
@@ -160,6 +161,7 @@ export function formDialog({ title, fields = [], submitLabel = 'Save' }) {
         const onKey = (e) => { if (e.key === 'Escape') close(null); };
 
         overlay.querySelector('[data-role="cancel"]').addEventListener('click', () => close(null));
+        overlay.querySelector('[data-role="extra"]')?.addEventListener('click', () => close({ __extra: true }));
         overlay.querySelector('#fd-form').addEventListener('submit', (e) => {
             e.preventDefault();
             const values = {};

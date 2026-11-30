@@ -58,17 +58,30 @@ const VIEWS = [
     { id: 'planning', label: 'Planning', key: 'p', module: planningView },
     { id: 'reports', label: 'Reports', key: 'r', module: reportsView },
     { id: 'governance', label: 'Governance', key: 'g', module: governanceView },
-    { id: 'access', label: 'Access', key: 'a', module: accessView },
-    { id: 'connections', label: 'Connections', key: 'c', module: connectionsView, perm: 'settings.manage' },
-    { id: 'settings', label: 'Settings', key: 's', module: settingsView }
+    { id: 'access', label: 'Access', key: 'a', module: accessView }
+];
+
+// The sidebar's groups. Settings is not a page: it opens as a window.
+const NAV_GROUPS = [
+    [null, ['overview']],
+    ['Money', ['record', 'ledger', 'planning', 'reports']],
+    ['People', ['members', 'access']],
+    ['Oversight', ['governance']]
 ];
 
 // Aliases so an alert can say `view: 'budgets'` without knowing the layout.
 const VIEW_ALIASES = {
-    budgets: 'planning', goals: 'planning', recurring: 'planning',
-    approvals: 'governance', audit: 'governance', snapshots: 'reports',
-    reconcile: 'reports', transactions: 'ledger'
+    budgets: 'planning/budgets', goals: 'planning/goals', recurring: 'planning/recurring',
+    approvals: 'governance/approvals', audit: 'governance/audit', snapshots: 'reports/month-end',
+    reconcile: 'reports/reconciliation', transactions: 'ledger'
 };
+
+/** '#planning/goals?x=1' becomes { id: 'planning', sub: 'goals', query: 'x=1' }. */
+function parseTarget(target) {
+    const [pathPart, query] = String(target).split('?');
+    const [id, ...rest] = pathPart.split('/');
+    return { id, sub: rest.length ? decodeURIComponent(rest.join('/')) : null, query };
+}
 
 let importCandidates = [];
 
@@ -82,7 +95,15 @@ let importCandidates = [];
  * makes the back button work: it never needs a second code path.
  */
 function applyView(target) {
-    const [id, query] = String(target).split('?');
+    const { id, sub, query } = parseTarget(target);
+    // Settings and Connections are a window, not a page. An old link to either
+    // opens the window over whatever page is showing.
+    if (id === 'settings' || id === 'connections') {
+        history.replaceState(history.state, '', '#' + (state.ui.view ?? 'overview') + (state.ui.sub ? '/' + encodeURIComponent(state.ui.sub) : ''));
+        if (!$('#view-root')?.children.length) applyView(state.ui.view ?? 'overview');
+        openSettings(id === 'connections' ? 'connections' : sub);
+        return null;
+    }
     if (id === 'ledger' && query !== undefined) state.ui.filters = ledgerView.filtersFromQuery(query);
     const requested = VIEWS.find((v) => v.id === id) ?? VIEWS[0];
     if (requested.perm && !can(requested.perm)) {
@@ -94,6 +115,7 @@ function applyView(target) {
         return fallback;
     }
     state.ui.view = requested.id;
+    state.ui.sub = requested.id === id ? sub : null;
     renderCurrentView();
     emit(EVENTS.VIEW_CHANGED, requested.id);
     setDrawer(false);
@@ -109,11 +131,17 @@ function applyView(target) {
  * back button both end up going through the exact same path.
  */
 export function navigate(target) {
-    const id = VIEW_ALIASES[target] ?? target;
-    if (location.hash === '#' + id) {
+    const resolved = VIEW_ALIASES[target] ?? target;
+    const { id, sub } = parseTarget(resolved);
+    if (id === 'settings' || id === 'connections') {
+        openSettings(id === 'connections' ? 'connections' : sub);
+        return;
+    }
+    closePanel();
+    if (location.hash === '#' + resolved) {
         // Already there (e.g. clicking the current nav item again) - no hash
         // change will fire, so render directly instead of doing nothing.
-        applyView(id);
+        applyView(resolved);
         return;
     }
     const requested = VIEWS.find((v) => v.id === id) ?? VIEWS[0];
@@ -121,7 +149,7 @@ export function navigate(target) {
         warn('You do not have access to that section.');
         return;
     }
-    location.hash = id;
+    location.hash = resolved;
 }
 
 export function renderCurrentView() {
@@ -129,7 +157,10 @@ export function renderCurrentView() {
     const root = $('#view-root');
     if (!root) return;
     root.innerHTML = `<div class="view-wrap"><div id="pending-strip">${overview.renderPendingStrip()}</div>${view.module.render()}</div>`;
-    root.scrollTop = 0;
+    // Only a new page starts at the top; re-rendering the same one keeps the place.
+    const place = view.id + '/' + (state.ui.sub ?? '');
+    if (place !== lastPlace) root.scrollTop = 0;
+    lastPlace = place;
     // Keep the ledger's filters in the address without adding history entries.
     if (view.id === 'ledger') {
         const hash = ledgerView.filtersToHash();
@@ -138,7 +169,10 @@ export function renderCurrentView() {
     renderSidebar();
     renderHeader();
     applyPermissionsToDom(root);
+    if (settingsOpen() && !settingsDirty) renderSettingsWindow();
 }
+
+let lastPlace = '';
 
 /* ------------------------------------------------------------- Sidebar */
 
@@ -180,11 +214,15 @@ function renderSidebar() {
         </div>
 
         <nav id="sidebar-nav" class="nav" aria-label="Sections">
-            ${VIEWS.filter((v) => !v.perm || can(v.perm)).map((v) => `
+            ${NAV_GROUPS.map(([group, ids]) => {
+                const items = ids.map((id) => VIEWS.find((v) => v.id === id)).filter((v) => v && (!v.perm || can(v.perm)));
+                if (!items.length) return '';
+                return `${group ? `<p class="nav-group" role="presentation">${escapeHtml(group)}</p>` : ''}${items.map((v) => `
                 <button class="nav-item" data-action="nav" data-target="${v.id}" data-tip="${escapeHtml(v.label)}"
                     ${state.ui.view === v.id ? 'aria-current="page"' : ''}>
                     ${icon(v.id)}<span class="nav-label">${escapeHtml(v.label)}</span><kbd class="nav-key">${v.key}</kbd>
-                </button>`).join('')}
+                </button>`).join('')}`;
+            }).join('')}
         </nav>
 
         <div class="side-foot">
@@ -192,6 +230,9 @@ function renderSidebar() {
                 <p class="text-xs ink-3">Balance</p>
                 <p id="header-balance" class="text-lg font-semibold tabular-nums" title="${escapeHtml(pendingNote)}">${escapeHtml(fmt(state.totals.balanceMinor))}</p>
             </div>
+            <button class="foot-row" data-action="settings:open" data-tip="Settings (S)" aria-label="Settings" aria-haspopup="dialog">
+                ${icon('settings')}<span class="foot-label">Settings</span><kbd class="nav-key foot-label">S</kbd>
+            </button>
             <button class="foot-row" data-action="palette" data-tip="Search and commands (Ctrl+K)" aria-label="Search and commands">
                 ${icon('search')}<span class="foot-label">Search</span><kbd class="nav-key foot-label">Ctrl K</kbd>
             </button>
@@ -258,14 +299,151 @@ function renderHeader() {
     renderAlertDock();
 }
 
+/* ------------------------------------------------------- Settings window */
+
+let settingsSection = null;
+let settingsDirty = false;
+let settingsPhoneList = false;
+let settingsReturnFocus = null;
+let settingsPushed = false;
+
+const settingsOpen = () => Boolean($('#settings-window'));
+const settingsFromUrl = () => new URLSearchParams(location.search).get('settings');
+
+function settingsUrl(section) {
+    const params = new URLSearchParams(location.search);
+    if (section) params.set('settings', section); else params.delete('settings');
+    const query = params.toString();
+    return location.pathname + (query ? '?' + query : '') + location.hash;
+}
+
+function renderSettingsWindow() {
+    const overlay = $('#settings-window');
+    if (!overlay) return;
+    const focusedId = document.activeElement?.closest?.('#settings-window') ? document.activeElement.id : null;
+    overlay.innerHTML = settingsView.renderWindow(settingsSection, { phoneList: settingsPhoneList });
+    applyPermissionsToDom(overlay);
+    if (focusedId) $('#' + focusedId)?.focus();
+}
+
+function openSettings(section = null, { push = true } = {}) {
+    if (!state.session) return;
+    const resolved = settingsView.sectionOrDefault(section);
+    settingsPhoneList = isPhone() && !section;
+    if (settingsOpen()) {
+        if (resolved !== settingsSection) { settingsSection = resolved; settingsDirty = false; }
+        history.replaceState({ settings: true }, '', settingsUrl(settingsSection));
+        renderSettingsWindow();
+        return;
+    }
+    closePanel();
+    setAlertsOpen(false);
+    setDrawer(false);
+    settingsSection = resolved;
+    settingsDirty = false;
+    settingsReturnFocus = document.activeElement;
+    if (push) { history.pushState({ settings: true }, '', settingsUrl(settingsSection)); settingsPushed = true; }
+    const overlay = document.createElement('div');
+    overlay.id = 'settings-window';
+    overlay.className = 'fixed inset-0 z-[90] bg-black/60 flex items-center justify-center p-4';
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) closeSettings(); });
+    overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeSettings(); } });
+    overlay.addEventListener('input', onSettingsInput);
+    overlay.addEventListener('change', onSettingsInput);
+    document.body.appendChild(overlay);
+    renderSettingsWindow();
+    (overlay.querySelector('[aria-current="page"]') ?? overlay.querySelector('[data-action="settings:section"]'))?.focus();
+}
+
+async function closeSettings({ fromHistory = false } = {}) {
+    if (!settingsOpen()) return;
+    if (settingsDirty && !fromHistory) {
+        const yes = await confirmDialog({ title: 'Discard your changes?', body: 'They have not been saved.', confirmLabel: 'Discard', tone: 'danger' });
+        if (!yes) return;
+    }
+    $('#settings-window')?.remove();
+    settingsDirty = false;
+    if (!fromHistory) {
+        if (settingsPushed && history.state?.settings) history.back();
+        else history.replaceState(null, '', settingsUrl(null));
+    }
+    settingsPushed = false;
+    if (settingsReturnFocus?.isConnected) settingsReturnFocus.focus();
+    settingsReturnFocus = null;
+    renderCurrentView();
+}
+
+function onSettingsInput(event) {
+    const node = event.target;
+    if (!node?.id?.startsWith('set-')) return;
+    if (node.id === 'set-code' && event.type === 'change') {
+        const c = settingsView.CURRENCIES.find((x) => x.code === node.value);
+        if (c) {
+            const symbol = $('#set-symbol'); const locale = $('#set-locale');
+            if (symbol) symbol.value = c.symbol;
+            if (locale) locale.value = c.locale;
+        }
+    }
+    const live = document.querySelector(`[data-live="${node.id}"]`);
+    const line = settingsView.liveLine(node.id, node.value);
+    if (live && line) live.textContent = line;
+    settingsDirty = true;
+    const save = $('#settings-save');
+    if (save) save.disabled = false;
+}
+
+async function switchSettingsSection(section) {
+    if (settingsDirty && section !== settingsSection) {
+        const yes = await confirmDialog({ title: 'Discard your changes?', body: 'They have not been saved.', confirmLabel: 'Discard', tone: 'danger' });
+        if (!yes) return;
+    }
+    settingsSection = settingsView.sectionOrDefault(section);
+    settingsDirty = false;
+    settingsPhoneList = false;
+    history.replaceState({ settings: true }, '', settingsUrl(settingsSection));
+    renderSettingsWindow();
+    $('#settings-body')?.querySelector('input, select, button')?.focus();
+}
+
+/* ----------------------------------------------------------- Panels */
+
+let panelReturnFocus = null;
+
+/** One dialog over the page for a row's details (a person, an audit entry, a key). */
+function openPanel(markup, trigger = null) {
+    if (!markup) return warn('That item is gone.');
+    let overlay = $('#panel-dialog');
+    if (!overlay) {
+        panelReturnFocus = trigger ?? document.activeElement;
+        overlay = document.createElement('div');
+        overlay.id = 'panel-dialog';
+        overlay.className = 'fixed inset-0 z-[100] bg-black/60 flex items-start sm:items-center justify-center p-4 overflow-y-auto';
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) closePanel(); });
+        overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePanel(); } });
+        document.body.appendChild(overlay);
+    }
+    overlay.innerHTML = markup;
+    applyPermissionsToDom(overlay);
+    overlay.querySelector('[data-action="panel:close"]')?.focus();
+}
+
+function closePanel() {
+    const overlay = $('#panel-dialog');
+    if (!overlay) return;
+    overlay.remove();
+    if (panelReturnFocus?.isConnected) panelReturnFocus.focus();
+    panelReturnFocus = null;
+}
+
 /* ------------------------------------------------------------ ! button */
 
 const ALERT_ORDER = { critical: 0, warn: 1, info: 2 };
 const ALERT_TONE = { critical: 'danger', warn: 'pending', info: 'info' };
 const FIX_LABEL = {
-    ledger: 'Open ledger', budgets: 'Open budgets', planning: 'Open planning', approvals: 'Review',
-    members: 'See members', snapshots: 'Open reports', reports: 'Open reports', goals: 'Open goals'
+    ledger: 'Open ledger', planning: 'Open', 'governance/approvals': 'Review', governance: 'Open',
+    members: 'See', reports: 'Open', settings: 'Open settings'
 };
+const fixLabel = (target) => FIX_LABEL[target] ?? FIX_LABEL[String(target).split('/')[0]] ?? 'Open';
 let alertsOpen = false;
 
 /** Everything that needs a look, in one fixed button. Hidden when nothing is pending. */
@@ -298,7 +476,7 @@ function renderAlertDock() {
                     <p class="text-[15px] font-medium">${escapeHtml(a.title)}</p>
                     <p class="text-[13px] ink-3 mt-0.5">${escapeHtml(a.body)}</p>
                 </div>
-                ${a.view ? button(FIX_LABEL[a.view] ?? 'Open', { action: 'alert:go', data: { target: a.view }, tone: 'ghost', size: 'sm' }) : ''}
+                ${a.view ? button(fixLabel(a.view), { action: 'alert:go', data: { target: a.view }, tone: 'ghost', size: 'sm' }) : ''}
             </li>`).join('')}</ul>
         </div>` : ''}
         <button id="alert-btn" type="button" class="alert-btn" data-action="alert:toggle"
@@ -466,29 +644,22 @@ function registerActions() {
     }));
 
     /* --- members --- */
-    onAction('member:add', () => run(async () => {
-        await addMember({
-            email: $('#new-user-email')?.value,
-            name: $('#new-user-name')?.value,
-            duesMonthly: $('#new-user-dues')?.value
+    onAction('member:new', () => run(async () => {
+        const values = await formDialog({
+            title: 'Add member',
+            submitLabel: 'Add member',
+            fields: [
+                { name: 'email', label: 'Email', type: 'email', required: true, hint: 'Email is the identifier.' },
+                { name: 'name', label: 'Full name', required: true },
+                { name: 'duesMonthly', label: 'Monthly dues', type: 'number', hint: 'Optional.' }
+            ]
         });
-        for (const id of ['new-user-email', 'new-user-name', 'new-user-dues']) {
-            const node = $('#' + id);
-            if (node) node.value = '';
-        }
+        if (!values) return;
+        await addMember(values);
         ok('Member added.');
         renderCurrentView();
     }));
-
-    onAction('member:open', ({ email }) => {
-        const host = $('#member-detail');
-        if (!host) return;
-        host.innerHTML = membersView.renderMemberDetail(email);
-        applyPermissionsToDom(host);
-        host.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    });
-
-    onAction('member:close', () => { const host = $('#member-detail'); if (host) host.innerHTML = ''; });
+    onAction('members:archived', () => { membersView.toggleArchived(); renderCurrentView(); });
 
     onAction('member:edit', ({ email }) => run(async () => {
         const member = state.members.find((m) => (m.email ?? m.id) === email);
@@ -519,7 +690,7 @@ function registerActions() {
         if (!yes) return;
         const outcome = await archiveMember(email);
         ok(outcome === 'archived' ? 'Member archived; ledger history kept.' : 'Member removed.');
-        renderCurrentView();
+        if (outcome === 'archived') renderCurrentView(); else navigate('members');
     }));
 
     onAction('member:statement', ({ email }) => run(() => exportMemberStatement(email)));
@@ -527,23 +698,12 @@ function registerActions() {
     /* --- budgets, goals, recurring --- */
     onAction('budget:new', () => run(() => budgetDialog()));
     onAction('budget:edit', ({ id }) => run(() => budgetDialog(state.budgets.find((b) => b.id === id))));
-    onAction('budget:delete', ({ id }) => run(async () => {
-        const yes = await confirmDialog({ title: 'Delete this budget?', body: 'Spending is unaffected; you simply stop getting warnings for this category.', tone: 'danger', confirmLabel: 'Delete' });
-        if (!yes) return;
-        await deleteBudget(id);
-        ok('Budget deleted.');
-        renderCurrentView();
-    }));
+    onAction('budget:delete', ({ id }) => run(() => deleteBudgetFlow(id)));
 
     onAction('goal:new', () => run(() => goalDialog()));
     onAction('goal:edit', ({ id }) => run(() => goalDialog(state.goals.find((g) => g.id === id))));
-    onAction('goal:archive', ({ id }) => run(async () => {
-        const yes = await confirmDialog({ title: 'Archive this goal?', body: 'It disappears from the dashboard but is kept on record.', confirmLabel: 'Archive' });
-        if (!yes) return;
-        await archiveGoal(id);
-        ok('Goal archived.');
-        renderCurrentView();
-    }));
+    onAction('goal:archived', () => { planningView.toggleArchivedGoals(); renderCurrentView(); });
+    onAction('goal:archive', ({ id }) => run(() => archiveGoalFlow(id)));
 
     onAction('recurring:new', () => run(() => recurringDialog()));
     onAction('recurring:edit', ({ id }) => run(() => recurringDialog(state.recurring.find((r) => r.id === id))));
@@ -551,13 +711,7 @@ function registerActions() {
         await toggleRecurring(id, active === '1');
         renderCurrentView();
     }));
-    onAction('recurring:delete', ({ id }) => run(async () => {
-        const yes = await confirmDialog({ title: 'Delete this recurring entry?', body: 'Transactions it has already created are unaffected.', tone: 'danger', confirmLabel: 'Delete' });
-        if (!yes) return;
-        await deleteRecurring(id);
-        ok('Recurring entry deleted.');
-        renderCurrentView();
-    }));
+    onAction('recurring:delete', ({ id }) => run(() => deleteRecurringFlow(id)));
     onAction('recurring:run', () => run(async () => {
         const created = await runDueRecurring();
         ok(created.length ? `${created.length} recurring entr${created.length === 1 ? 'y' : 'ies'} recorded.` : 'Nothing was due.');
@@ -565,6 +719,22 @@ function registerActions() {
     }));
 
     /* --- reconciliation --- */
+    onAction('reconcile:new', () => run(async () => {
+        const values = await formDialog({
+            title: 'Record reconciliation',
+            submitLabel: 'Record',
+            fields: [
+                { name: 'statementBalance', label: 'Balance on the statement', type: 'number', required: true, hint: `The ledger says ${fmt(state.totals.balanceMinor)}.` },
+                { name: 'asOf', label: 'As of', type: 'date', value: dayKey() },
+                { name: 'note', label: 'Note', hint: 'Optional, such as the bank and page.' }
+            ]
+        });
+        if (!values) return;
+        const result = await recordReconciliation({ statementBalance: values.statementBalance, asOf: values.asOf || dayKey(), note: values.note });
+        if (result.diffMinor === 0) ok('Reconciled. The ledger and the bank agree.');
+        else warn(`Recorded a ${fmt(Math.abs(result.diffMinor))} difference.`);
+        renderCurrentView();
+    }));
     onAction('reconcile:record', () => run(async () => {
         const result = await recordReconciliation({
             statementBalance: $('#recon-balance')?.value,
@@ -607,33 +777,62 @@ function registerActions() {
     /* --- governance --- */
     onAction('audit:verify', () => run(async () => {
         const host = $('#audit-verify-result');
-        if (host) host.innerHTML = '<p class="text-sm text-slate-500">Recomputing every hash…</p>';
+        if (host) host.innerHTML = '<p class="text-[13px] ink-3 mb-4">Checking every hash…</p>';
         const result = await verifyChain();
-        const cls = result.ok
-            ? 'border-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200'
-            : 'border-rose-300 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200';
         if (host) {
-            host.innerHTML = `<div class="rounded-lg border p-3 text-sm ${cls}">
-                <strong>${result.ok ? 'Chain intact.' : `Chain broken at entry #${escapeHtml(String(result.brokenAt))}.`}</strong>
-                ${escapeHtml(result.reason)}
-            </div>`;
+            host.innerHTML = `<p class="text-[15px] mb-4 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full shrink-0 ${result.ok ? 'bg-[color:var(--status)]' : 'bg-rose-500'}" aria-hidden="true"></span>
+                <span><strong class="font-semibold">${result.ok ? 'Chain intact.' : `Chain broken at #${escapeHtml(String(result.brokenAt))}.`}</strong>
+                <span class="ink-2">${escapeHtml(result.reason)}</span></span></p>`;
         }
-        (result.ok ? ok : err)(result.ok ? 'Audit chain verified.' : 'Audit chain is broken - see the detail above.');
+        (result.ok ? ok : err)(result.ok ? 'Audit chain verified.' : 'Audit chain is broken.');
     }));
 
     onAction('integrity:run', () => run(async () => {
         const report = integrityReport();
-        const host = $('#integrity-block');
-        if (host) {
-            host.innerHTML = governanceView.integrityCard();
-            applyPermissionsToDom(host);
-        }
+        renderCurrentView();
         (report.clean ? ok : warn)(report.clean
             ? `No problems across ${report.checked} transactions.`
             : `${report.findings.length} finding${report.findings.length === 1 ? '' : 's'} to review.`);
     }));
 
+    onAction('audit:open', ({ seq }, trigger) => openPanel(governanceView.renderAuditDialog(seq), trigger));
+    onAction('audit:fold', ({ month }) => {
+        governanceView.toggleAuditMonth(month);
+        renderCurrentView();
+        $(`[data-action="audit:fold"][data-month="${month}"]`)?.focus();
+    });
+    onAction('panel:close', () => closePanel());
+
     /* --- access control --- */
+    onAction('person:open', ({ email }, trigger) => openPanel(accessView.renderPersonDialog(email), trigger));
+    onAction('passcode:open', ({ hash }, trigger) => openPanel(accessView.renderPasscodeDialog(hash), trigger));
+    onAction('access:mine', (_, trigger) => openPanel(accessView.renderMineDialog(), trigger));
+    onAction('access:compare', (_, trigger) => openPanel(accessView.renderCompareDialog(), trigger));
+    onAction('access:expired', () => { accessView.toggleExpired(); renderCurrentView(); });
+    onAction('person:save', ({ email }) => run(async () => {
+        const person = state.roles.find((r) => (r.email ?? r.id) === email);
+        if (!person) return warn('That person no longer has access.');
+        const role = $('#person-role')?.value ?? person.role;
+        const base = new Set(basePermissions(role));
+        const grants = [], denies = [];
+        for (const box of document.querySelectorAll('#panel-dialog [data-perm-key]')) {
+            const key = box.dataset.permKey;
+            if (box.checked && !base.has(key)) grants.push(key);
+            if (!box.checked && base.has(key)) denies.push(key);
+        }
+        const sameList = (a, b) => [...a].sort().join() === [...b].sort().join();
+        const roleChanged = role !== person.role;
+        const permsChanged = !sameList(grants, person.grants ?? []) || !sameList(denies, person.denies ?? []);
+        if (!roleChanged && !permsChanged) return closePanel();
+        if (roleChanged && !await requireRecentAuth('Confirm it is you before changing a role.')) return;
+        closePanel();
+        if (roleChanged) await changeUserRole(email, role);
+        if (permsChanged) await setPermissionOverrides(email, { grants, denies });
+        ok('Access updated.');
+        renderCurrentView();
+    }));
+
     onAction('people:invite', () => run(async () => {
         if (!await requireRecentAuth('Confirm it is you before issuing an invite.')) return;
         const options = issuableRoles(state.session.role);
@@ -658,6 +857,7 @@ function registerActions() {
     }));
 
     onAction('passcode:revoke', ({ hash }) => run(async () => {
+        closePanel();
         const yes = await confirmDialog({
             title: 'Revoke this passcode?', tone: 'danger',
             body: 'It stops working immediately. Nothing else changes.',
@@ -694,6 +894,7 @@ function registerActions() {
     }));
 
     onAction('people:suspend', ({ email, on: turnOn }) => run(async () => {
+        closePanel();
         const suspend = turnOn === '1';
         const yes = await confirmDialog({
             title: suspend ? `Suspend ${email}?` : `Reinstate ${email}?`,
@@ -710,6 +911,7 @@ function registerActions() {
     }));
 
     onAction('people:revoke', ({ email }) => run(async () => {
+        closePanel();
         if (!await requireRecentAuth('Confirm it is you before revoking access.')) return;
         const yes = await confirmDialog({
             title: `Revoke access for ${email}?`, tone: 'danger',
@@ -723,19 +925,16 @@ function registerActions() {
     }));
 
     /* --- settings --- */
-    onAction('settings:save', () => run(async () => {
-        await saveSettings({
-            orgName: $('#set-orgname')?.value,
-            currencySymbol: $('#set-symbol')?.value,
-            currencyCode: $('#set-code')?.value,
-            locale: $('#set-locale')?.value,
-            correctionWindowSeconds: $('#set-window')?.value,
-            approvalThreshold: $('#set-threshold')?.value,
-            idleTimeoutMinutes: $('#set-idle')?.value,
-            autoSnapshotOnOpen: $('#set-backfill')?.value === 'on'
-        });
-        ok('Settings saved.');
+    onAction('settings:open', () => openSettings());
+    onAction('settings:close', () => closeSettings());
+    onAction('settings:section', ({ section }) => switchSettingsSection(section));
+    onAction('settings:list', () => { settingsPhoneList = true; renderSettingsWindow(); $('#settings-window [data-action="settings:section"]')?.focus(); });
+    onAction('settings:save', ({ section }) => run(async () => {
+        await saveSettings(settingsView.readSection(section, $));
+        settingsDirty = false;
+        ok('Saved.');
         renderCurrentView();
+        renderSettingsWindow();
     }));
 
     /* --- connections --- */
@@ -745,17 +944,17 @@ function registerActions() {
         trigger.disabled = true;
         try {
             const { id } = await createConnection(p.id);
-            state.ui.connectionOpen = id;
             ok(`${p.name} link created. Follow the steps, then add your keys.`);
-            renderCurrentView();
+            closePanel();
+            renderSettingsWindow();
+            openPanel(connectionsView.renderConnectionDialog(id), $(`[data-action="conn:open"][data-id="${id}"]`));
         } finally {
-            trigger.disabled = false;
+            if (trigger.isConnected) trigger.disabled = false;
         }
     }));
-    onAction('conn:toggle', ({ id }) => {
-        state.ui.connectionOpen = state.ui.connectionOpen === id ? null : id;
-        renderCurrentView();
-    });
+    onAction('conn:open', ({ id }, trigger) => openPanel(connectionsView.renderConnectionDialog(id), trigger));
+    onAction('conn:add', (_, trigger) => openPanel(connectionsView.renderAddConnectionDialog(), trigger));
+    onAction('apikey:open', ({ id }, trigger) => openPanel(connectionsView.renderKeyDialog(id), trigger));
     onAction('conn:copy', ({ url }) => run(async () => {
         if (!url) return;
         try {
@@ -766,6 +965,7 @@ function registerActions() {
         }
     }));
     onAction('conn:keys', ({ id }) => run(async () => {
+        closePanel();
         const c = state.connections.find((x) => x.id === id);
         const p = c && providerById(c.provider);
         if (!p) return;
@@ -786,6 +986,7 @@ function registerActions() {
         ok('Keys saved. They are stored encrypted and never shown again.');
     }));
     onAction('conn:remove', ({ id }) => run(async () => {
+        closePanel();
         const c = state.connections.find((x) => x.id === id);
         const p = c && providerById(c.provider);
         const yes = await confirmDialog({
@@ -796,7 +997,6 @@ function registerActions() {
         });
         if (!yes) return;
         await removeConnection(id);
-        if (state.ui.connectionOpen === id) state.ui.connectionOpen = null;
         ok('Connection removed.');
     }));
 
@@ -821,6 +1021,7 @@ function registerActions() {
         });
     }));
     onAction('apikey:revoke', ({ id }) => run(async () => {
+        closePanel();
         const k = state.apiKeys.find((x) => x.id === id);
         const yes = await confirmDialog({
             title: 'Revoke "' + (k?.name ?? 'this key') + '"?',
@@ -920,16 +1121,42 @@ function openEntryDialog(id, trigger) {
 
 /* ------------------------------------------------------------- Dialogs */
 
+async function deleteBudgetFlow(id) {
+    const yes = await confirmDialog({ title: 'Delete this budget?', body: 'Spending is unaffected. You stop getting warnings for this category.', tone: 'danger', confirmLabel: 'Delete' });
+    if (!yes) return;
+    await deleteBudget(id);
+    ok('Budget deleted.');
+    renderCurrentView();
+}
+
+async function archiveGoalFlow(id) {
+    const yes = await confirmDialog({ title: 'Archive this goal?', body: 'It is kept on record under Show archived.', confirmLabel: 'Archive' });
+    if (!yes) return;
+    await archiveGoal(id);
+    ok('Goal archived.');
+    renderCurrentView();
+}
+
+async function deleteRecurringFlow(id) {
+    const yes = await confirmDialog({ title: 'Delete this recurring entry?', body: 'Entries it already recorded are unaffected.', tone: 'danger', confirmLabel: 'Delete' });
+    if (!yes) return;
+    await deleteRecurring(id);
+    ok('Recurring entry deleted.');
+    renderCurrentView();
+}
+
 async function budgetDialog(existing) {
     const values = await formDialog({
         title: existing ? 'Edit budget' : 'New budget',
         submitLabel: 'Save budget',
+        extraLabel: existing ? 'Delete' : '',
         fields: [
             { name: 'category', label: 'Category', type: 'select', value: existing?.category, options: knownCategories(DEFAULT_CATEGORIES).map((c) => ({ value: c, label: c })) },
             { name: 'limit', label: 'Monthly limit', type: 'number', required: true, value: existing ? String(toMajor(existing.limitMinor)) : '' }
         ]
     });
     if (!values) return;
+    if (values.__extra) return deleteBudgetFlow(existing.id);
     await saveBudget({ id: existing?.id, ...values });
     ok('Budget saved.');
     renderCurrentView();
@@ -939,6 +1166,7 @@ async function goalDialog(existing) {
     const values = await formDialog({
         title: existing ? 'Edit goal' : 'New savings goal',
         submitLabel: 'Save goal',
+        extraLabel: existing && existing.status !== 'archived' ? 'Archive' : '',
         fields: [
             { name: 'name', label: 'Goal name', required: true, value: existing?.name ?? '' },
             { name: 'target', label: 'Target amount', type: 'number', required: true, value: existing ? String(toMajor(existing.targetMinor)) : '' },
@@ -947,6 +1175,7 @@ async function goalDialog(existing) {
         ]
     });
     if (!values) return;
+    if (values.__extra) return archiveGoalFlow(existing.id);
     await saveGoal({ id: existing?.id, ...values });
     ok('Goal saved.');
     renderCurrentView();
@@ -956,6 +1185,7 @@ async function recurringDialog(existing) {
     const values = await formDialog({
         title: existing ? 'Edit recurring entry' : 'New recurring entry',
         submitLabel: 'Save',
+        extraLabel: existing ? 'Delete' : '',
         fields: [
             { name: 'label', label: 'Label', required: true, value: existing?.label ?? '' },
             { name: 'type', label: 'Type', type: 'select', value: existing?.type ?? 'debit', options: [
@@ -968,6 +1198,7 @@ async function recurringDialog(existing) {
         ]
     });
     if (!values) return;
+    if (values.__extra) return deleteRecurringFlow(existing.id);
     await saveRecurring({ id: existing?.id, ...values });
     ok('Recurring entry saved.');
     renderCurrentView();
@@ -1094,13 +1325,15 @@ function registerCommands() {
             perm: v.perm, run: () => navigate(v.id)
         });
     }
+    registerCommand({ id: 'go:settings', label: 'Open settings', keys: 's', run: () => openSettings() });
+    registerCommand({ id: 'go:connections', label: 'Open connections', keys: 'c', perm: 'settings.manage', run: () => openSettings('connections') });
     registerCommand({ id: 'tx.credit', label: 'Record a credit', perm: 'tx.create', run: () => navigate('record') });
     registerCommand({ id: 'snapshot', label: 'Take a balance checkpoint', perm: 'snapshot.create', run: () => run(async () => { const s = await takeManualSnapshot(); ok(`Checkpoint saved at ${fmt(s.closingBalanceMinor)}.`); }) });
     registerCommand({ id: 'export.xlsx', label: 'Export Excel workbook', perm: 'data.export', run: () => run(() => exportWorkbook()) });
     registerCommand({ id: 'export.csv', label: 'Export CSV ledger', perm: 'data.export', run: () => run(() => exportCsv()) });
     registerCommand({ id: 'export.json', label: 'Export JSON backup', perm: 'data.export', run: () => run(() => exportJson()) });
-    registerCommand({ id: 'audit.verify', label: 'Verify the audit chain', perm: 'audit.view', run: () => { navigate('governance'); setTimeout(() => $('[data-action="audit:verify"]')?.click(), 60); } });
-    registerCommand({ id: 'member.add', label: 'Add a member', perm: 'member.manage', run: () => navigate('members') });
+    registerCommand({ id: 'audit.verify', label: 'Verify the audit chain', perm: 'audit.view', run: () => { navigate('governance/audit'); setTimeout(() => $('[data-action="audit:verify"]')?.click(), 60); } });
+    registerCommand({ id: 'member.add', label: 'Add a member', perm: 'member.manage', run: () => $('[data-action="member:new"]')?.click() ?? navigate('members') });
     registerCommand({ id: 'people.invite', label: 'Grant someone access', perm: 'roles.manage', run: () => { navigate('access'); setTimeout(() => $('[data-action="people:invite"]')?.click(), 60); } });
     registerCommand({ id: 'theme', label: 'Switch light / dark theme', run: () => { cycleTheme(); renderCurrentView(); } });
     registerCommand({ id: 'signout', label: 'Sign out', run: () => $('[data-action="signout"]')?.click() });
@@ -1203,7 +1436,17 @@ export function bootUi() {
     wireLiveFilterInput();
     recordView.wireRecordForm();
 
-    initShortcuts(Object.fromEntries(VIEWS.map((v) => [v.key, () => navigate(v.id)])));
+    initShortcuts({
+        ...Object.fromEntries(VIEWS.map((v) => [v.key, () => navigate(v.id)])),
+        s: () => openSettings(),
+        c: () => { if (can('settings.manage')) openSettings('connections'); }
+    });
+    wireListControls();
+    window.addEventListener('popstate', () => {
+        const section = settingsFromUrl();
+        if (section && state.session) openSettings(section, { push: false });
+        else if (!section && settingsOpen()) closeSettings({ fromHistory: true });
+    });
 
     wireSidebar();
     // The single place that turns a URL change - from a click, the back or
@@ -1213,7 +1456,9 @@ export function bootUi() {
     // Re-render on data changes, but never while a dialog is open - replacing
     // the DOM under a form the user is filling in loses their input.
     const rerender = debounce(() => {
-        if (document.querySelector('[role="dialog"]')) return;
+        const dialogs = document.querySelectorAll('[role="dialog"]').length;
+        if (dialogs === 1 && settingsOpen()) { if (!settingsDirty) renderSettingsWindow(); return; }
+        if (dialogs) return;
         renderCurrentView();
     }, 140);
 
@@ -1238,6 +1483,48 @@ export function bootUi() {
     // reload lands on should be the first one back takes you to, not a
     // duplicate of it.
     applyView(location.hash.slice(1) || 'overview');
+    if (settingsFromUrl()) openSettings(settingsFromUrl(), { push: false });
+}
+
+/** Search boxes and filters on Members and the audit trail, plus Export menus. */
+function wireListControls() {
+    const keepCaret = (id) => {
+        const box = $('#' + id);
+        const caret = box?.selectionStart ?? null;
+        renderCurrentView();
+        const next = $('#' + id);
+        if (next) { next.focus(); if (caret !== null) next.setSelectionRange(caret, caret); }
+    };
+    const memberSearch = debounce(() => { if (state.ui.view === 'members') keepCaret('member-search'); }, 200);
+    const auditSearch = debounce(() => { if (state.ui.view === 'governance') keepCaret('audit-search'); }, 200);
+    document.addEventListener('input', (event) => {
+        const id = event.target?.id;
+        if (id === 'member-search') { membersView.setSearch(event.target.value); memberSearch(); }
+        if (id === 'audit-search') { governanceView.setAuditSearch(event.target.value); auditSearch(); }
+    });
+    document.addEventListener('change', (event) => {
+        const id = event.target?.id;
+        if (id === 'member-filter') { membersView.setFilter(event.target.value); renderCurrentView(); $('#member-filter')?.focus(); }
+        if (id === 'audit-area') { governanceView.setAuditArea(event.target.value); renderCurrentView(); $('#audit-area')?.focus(); }
+        if (id === 'person-role') {
+            const email = event.target.dataset.email;
+            openPanel(accessView.renderPersonDialog(email, event.target.value));
+            $('#person-role')?.focus();
+        }
+    });
+    // Export menus close on an outside click, on Escape, and once an item is picked.
+    document.addEventListener('click', (event) => {
+        for (const menu of document.querySelectorAll('details[data-menu][open]')) {
+            if (!menu.contains(event.target) || event.target.closest('[role="menuitem"]')) menu.removeAttribute('open');
+        }
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        for (const menu of document.querySelectorAll('details[data-menu][open]')) {
+            menu.removeAttribute('open');
+            menu.querySelector('summary')?.focus();
+        }
+    });
 }
 
 export { VIEWS, handle, run };

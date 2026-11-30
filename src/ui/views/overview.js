@@ -72,12 +72,14 @@ let chartMode = (() => {
     try { return localStorage.getItem(CHART_KEY) === 'flow' ? 'flow' : 'balance'; } catch { return 'balance'; }
 })();
 
+export function currentChartMode() { return chartMode; }
+
 export function setChartMode(mode) {
     chartMode = mode === 'flow' ? 'flow' : 'balance';
     try { localStorage.setItem(CHART_KEY, chartMode); } catch { /* storage blocked; lasts for this page */ }
 }
 
-function chartSwitch() {
+export function chartSwitch() {
     const opt = (id, label) => `<button type="button" data-action="overview:chart" data-mode="${id}" aria-pressed="${String(chartMode === id)}"
         class="min-h-[32px] px-3 rounded-[8px] text-[13px] font-medium transition-colors ${chartMode === id ? 'bg-slate-500/20' : 'ink-3 hover:text-[color:var(--ink)]'}">${label}</button>`;
     return `<div class="inline-flex p-0.5 rounded-[10px] bg-slate-500/10" role="group" aria-label="Chart">
