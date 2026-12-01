@@ -1,34 +1,19 @@
 rules_version = '2';
 
 // =============================================================================
-// Trea - Firestore security rules, v3 (CANDIDATE, NOT DEPLOYED)
+// Trea - Firestore security rules, v3 (deployed; firebase.json points here)
 // =============================================================================
 //
-// Differences from firestore.rules (v2):
-//   - Identity is the Firebase uid. Roles live at orgs/{org}/roles/{uid}.
-//   - users/{email} pointer is gone. Membership lives at users/{uid}/memberships.
-//   - Joining an org is by one-time passcode (passcodes/{sha256}), not by an
-//     owner writing a role for an email address.
-//   - Records (transactions, audit entries, etc.) still store the author's
-//     email in their existing fields, so historic data stays readable.
+// Identity is the Firebase uid. Roles live at orgs/{org}/roles/{uid};
+// membership lives at users/{uid}/memberships. Joining an org is by one-time
+// passcode (passcodes/{sha256}).
 //
-// DEPLOY GATE. Do not deploy until ALL of these are true:
-//   1. orgs/MOJ and orgs/Thrivers Trybe parent documents exist. The org-creation
-//      rule below only refuses to create an owner role when the org document
-//      already exists, so a legacy org with no parent document would otherwise
-//      accept an owner role from any signed-in user.
-//   2. Every existing roles document has been copied to roles/{uid}.
-//   3. The app has been updated to read memberships and passcodes.
+// Deploy with:  firebase deploy --only firestore:rules
 //
-// Deploy with:  firebase deploy --only firestore:rules  (after copying this
-// file over firestore.rules, once the gate above is satisfied)
-//
-// Properties kept from v2:
+// Properties these rules keep:
 //   1. A pending transaction cannot have its window extended.
 //   2. Audit entries are append-only.
 //   3. Only an owner changes roles, and no one changes their own.
-//
-// New properties:
 //   4. A passcode is single use, bound to one email, expires 35 minutes after
 //      creation (server time), and can only issue a role strictly below the
 //      issuer's own.

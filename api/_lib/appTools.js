@@ -441,7 +441,7 @@ export const APP_TOOLS = [
     tool({
         name: 'save_budget',
         title: 'Set a budget',
-        description: 'Set or change a monthly spending limit for a category. Give id to change an existing budget.',
+        description: 'Set or change a monthly budget for a category. It is for reports only and never blocks anything. Give id to change an existing budget.',
         inputSchema: S.obj({ id: S.str('Budget id, to change one.'), category: S.str('Category.'), limit: naira$('Monthly limit') }, ['category', 'limit']),
         async run(ctx, args, h) {
             const category = text(args.category, 60);
@@ -887,7 +887,7 @@ export const APP_TOOLS = [
         name: 'approve_entry',
         sensitive: true,
         title: 'Approve a held entry',
-        description: 'Approve spending held at or over the approval limit. Never an entry this app recorded. Sensitive: needs the owner\'s passkey.',
+        description: 'Approve a record held at or over the approval limit. Never an entry this app recorded. Sensitive: needs the owner\'s passkey.',
         inputSchema: S.obj({ id: S.str('Entry id.') }, ['id']),
         summary: (a) => `Approve held entry ${a.id}`,
         async run(ctx, args, h) {

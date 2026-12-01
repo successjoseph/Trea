@@ -1,22 +1,23 @@
 /**
- * Reports: month end, charts, reconciliation, and getting data in and out.
- * One tab each, kept in the address (#reports/charts).
+ * Reports: financial statements, charts, and getting data out.
+ * One tab each, kept in the address (#reports/charts). Months are closed in
+ * Books > Months; bank statements are imported and reconciled in Books > Statements.
  */
 import { state } from '../../core/state.js';
 import { escapeHtml } from '../../core/dom.js';
 import { fmt } from '../../core/money.js';
-import { monthLabel, monthKey, fmtDate } from '../../core/time.js';
+import { monthLabel, monthKey } from '../../core/time.js';
 import { can } from '../../core/rbac.js';
-import { balanceSeries, closingOf } from '../../features/snapshots.js';
+import { balanceSeries } from '../../features/snapshots.js';
 import { monthOverMonth } from '../../features/analytics.js';
 import { groupByCategory } from '../../data/ledger.js';
 import { balanceLineChart, inOutBarChart } from '../charts.js';
 import { chartSwitch, currentChartMode } from './overview.js';
-import { pageTitle, button, statusDot, listRow, switchTitle, exportMenu, statementBlock, factRow, INPUT_CLASS, emptyState } from '../components.js';
+import { button, statusDot, switchTitle, exportMenu, statementBlock, factRow, INPUT_CLASS, emptyState } from '../components.js';
 import { profitAndLoss, balanceSheet, cashFlow } from '../../calc/financials.js';
 import { allJournals, chart } from '../../features/books.js';
 
-const TABS = ['financials', 'month-end', 'charts', 'reconciliation', 'data'];
+const TABS = ['financials', 'charts', 'data'];
 
 /* ----------------------------------------------------------- Financials */
 
@@ -119,41 +120,6 @@ export function currentTab() {
 
 const emptyLine = (text, action = '') => emptyState(text, action);
 
-function lastDay(mk) {
-    const [y, m] = mk.split('-').map(Number);
-    return `${mk}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
-}
-
-/* ---------------------------------------------------------- Month end */
-
-function monthEndTab() {
-    const snapshots = state.snapshots
-        .slice()
-        .sort((a, b) => String(b.monthKey ?? b.id).localeCompare(String(a.monthKey ?? a.id)));
-    if (!snapshots.length) return emptyLine('Nothing sealed yet. A month seals itself when the next month gets its first entry.');
-
-    return `<ul class="hairline-b">${snapshots.map((s) => {
-        const mk = s.monthKey ?? s.id;
-        const auto = s.auto !== false;
-        const inMinor = (s.incomeMinor ?? 0) + (s.creditsMinor ?? 0);
-        const details = [
-            `Opening ${fmt(s.openingBalanceMinor ?? 0)}`,
-            `In ${fmt(inMinor)}`,
-            `Out ${fmt(Math.abs(s.debitsMinor ?? 0))}`,
-            auto ? 'Sealed automatically' : `Checkpoint${s.generatedBy ? ' by ' + s.generatedBy : ''}`
-        ].join(' · ');
-        return listRow({
-            title: s.monthYear ?? monthLabel(mk),
-            details: escapeHtml(details),
-            right: `<span class="text-right">
-                <span class="block text-[15px] font-semibold tabular-nums">${escapeHtml(fmt(closingOf(s)))}</span>
-                <span class="block text-[13px] ink-3">Closing</span></span>`,
-            action: 'nav',
-            data: { target: `ledger?from=${mk}-01&to=${lastDay(mk)}` }
-        });
-    }).join('')}</ul>`;
-}
-
 /* ------------------------------------------------------------- Charts */
 
 function chartsTab() {
@@ -195,69 +161,26 @@ function chartsTab() {
         ${catRows}`;
 }
 
-/* ----------------------------------------------------- Reconciliation */
-
-function reconciliationTab() {
-    const history = (state.reconciliations ?? [])
-        .slice()
-        .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-    const intro = `<p class="text-[13px] ink-3 mb-6">The ledger says ${escapeHtml(fmt(state.totals.balanceMinor))} now. A difference is kept as a record, never corrected silently.</p>`;
-    if (!history.length) return intro + emptyLine('No reconciliations yet.');
-
-    return intro + `<ul class="hairline-b">${history.map((r) => {
-        const diff = Number(r.diffMinor ?? 0);
-        const details = [
-            `Statement ${fmt(r.statementBalanceMinor ?? 0)} · Ledger ${fmt(r.computedBalanceMinor ?? 0)}`,
-            r.note ?? '',
-            r.by ? `by ${r.by}` : ''
-        ].filter(Boolean).join(' · ');
-        return listRow({
-            title: r.asOf ? fmtDate(Date.parse(r.asOf + 'T12:00:00')) : fmtDate(r.createdAtMs),
-            details: escapeHtml(details),
-            right: diff === 0 ? statusDot('Agrees', 'active') : statusDot(`Off by ${fmt(diff, { showSign: true })}`, 'danger')
-        });
-    }).join('')}</ul>`;
-}
-
 /* -------------------------------------------------- Import and export */
 
 function dataTab() {
-    const exportBlock = can('data.export')
-        ? `<div class="mb-2">${exportMenu()}</div>
-           <p class="text-[13px] ink-3 mb-10">Every format has the same columns and labels entries that are not counted yet.</p>`
-        : '';
-    const importBlock = can('data.import')
-        ? `<h3 class="text-lg font-semibold tracking-[-0.01em] mb-1">Import from CSV</h3>
-           <p class="text-[13px] ink-3 mb-4">Nothing is written until you have checked a preview of every row.</p>
-           <div class="flex flex-wrap gap-2 items-center">
-               <input type="file" id="import-file" accept=".csv,text/csv" aria-label="CSV file to import" class="${INPUT_CLASS} max-w-xs text-xs">
-               ${button('Download template', { action: 'import:template', tone: 'ghost', size: 'sm' })}
-           </div>
-           <div id="import-preview" class="mt-4"></div>`
-        : '';
-    return exportBlock + importBlock || emptyLine('Your role cannot import or export.');
+    if (!can('data.export')) return emptyLine('Your role cannot export.');
+    return `<div class="mb-2">${exportMenu()}</div>
+        <p class="text-[13px] ink-3 mb-10">Every format has the same columns and labels entries that are not counted yet.</p>
+        <p class="text-[13px] ink-3">To bring in a bank statement, use Books, Statements.</p>`;
 }
 
 /* --------------------------------------------------------------- Page */
 
 export function render() {
     const tab = currentTab();
-    const actions = {
-        'month-end': can('snapshot.create') ? button('Checkpoint this month', { action: 'snapshot:manual', tone: 'ghost' }) : '',
-        reconciliation: can('reconcile.manage') ? button('Record reconciliation', { action: 'reconcile:new' }) : '',
-        charts: '',
-        data: '',
-        financials: ''
-    }[tab];
-    const body = { financials: financialsTab, 'month-end': monthEndTab, charts: chartsTab, reconciliation: reconciliationTab, data: dataTab }[tab]();
+    const body = { financials: financialsTab, charts: chartsTab, data: dataTab }[tab]();
     return `
         ${switchTitle('Reports', [
             { id: 'financials', label: 'Financials' },
-            { id: 'month-end', label: 'Month end' },
             { id: 'charts', label: 'Charts' },
-            { id: 'reconciliation', label: 'Reconcile' },
-            { id: 'data', label: 'Import and export' }
-        ], tab, { view: 'reports', actions })}
+            { id: 'data', label: 'Export' }
+        ], tab, { view: 'reports' })}
         ${body}`;
 }
 

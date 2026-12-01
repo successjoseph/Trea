@@ -230,7 +230,7 @@ export function computeAlerts(d = state) {
         alerts.push({
             level: 'info', title: `${unsealed.length} closed month${unsealed.length === 1 ? '' : 's'} not yet sealed`,
             body: `${unsealed.map(monthLabel).join(', ')} will be sealed automatically the next time an entry is recorded.`,
-            view: 'reports/month-end'
+            view: 'books/months'
         });
     }
 
@@ -269,7 +269,7 @@ export function computeAlerts(d = state) {
         alerts.push({
             level: 'warn', title: 'Bank statement does not agree',
             body: `The latest reconciliation is off by ${fmt(latestRecon.diffMinor)}.`,
-            view: 'reports/reconciliation'
+            view: 'books/statements'
         });
     }
 

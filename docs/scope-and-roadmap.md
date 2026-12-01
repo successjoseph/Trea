@@ -31,7 +31,7 @@ Trea stores personal financial data, so the NDPA applies to Trea itself. That me
 - **Books** (built 2026-11-30): double-entry journal worked out from every entry, chart of accounts, manual journals, trial balance, months that close, reopen with a reason and lock after filing, bank statement import from Excel or CSV with column mapping, other currencies with dated rates and revaluation, asset register with depreciation, loan schedules. See `ledger-migration.md`.
 - **Tax** (built 2026-11-30): VAT, withholding tax, PAYE, company income tax and the development levy, filing pack per month as Excel. Rules are stored as data with dates and sources. Rules for 2026 onwards were checked on 2026-12-01 against the gazetted Nigeria Tax Act 2025 and Tax Administration Act 2025. Withholding was checked against PwC's summary of the 2024 Regulations, because their text could not be read.
 - **Reports**: profit and loss, balance sheet and cash flow, printable as PDF and exported to Excel.
-- **Seeing ahead**: cash-flow forecast, days of cash on hand, what-if changes.
+- **Seeing ahead**: cash-flow forecast, runway, what-if changes.
 - **Payroll** with payslips, and **invoices** with discounts, VAT and withholding. Trea calculates; it does not pay or collect.
 - New **Accountant** role: keeps the books, runs payroll and tax, and can reopen or lock a month.
 - Privacy notice and terms of use, with owner details still to fill in.
@@ -75,7 +75,7 @@ Every rate and threshold must be checked against the official text of the 2025 t
 ### 4. Seeing ahead
 
 - Budget against actual (reporting only, never enforcement).
-- Cash-flow forecast, runway, days of cash on hand.
+- Cash-flow forecast and runway.
 - What-if scenarios.
 
 ### Alongside: other money calculations

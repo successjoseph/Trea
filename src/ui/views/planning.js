@@ -9,10 +9,10 @@ import { escapeHtml } from '../../core/dom.js';
 import { fmt } from '../../core/money.js';
 import { monthLabel, monthKey } from '../../core/time.js';
 import { can } from '../../core/rbac.js';
-import { budgetUtilisation, goalProgress } from '../../features/analytics.js';
+import { budgetUtilisation, goalProgress, runwayMonths } from '../../features/analytics.js';
 import { dueRecurring } from '../../features/records.js';
 import { pageTitle, button, statusDot, listRow, showToggle, switchTitle, factRow, INPUT_CLASS, emptyState } from '../components.js';
-import { forecast, daysCashOnHand, compareForecasts } from '../../calc/forecast.js';
+import { forecast, compareForecasts } from '../../calc/forecast.js';
 import { countedEntries } from '../../features/books.js';
 import { dayKey } from '../../core/time.js';
 
@@ -35,7 +35,7 @@ function forecastTab() {
     const changed = whatIf.incomeChangePct || whatIf.spendChangePct || whatIf.adjustments.length;
     const sketch = changed ? forecast({ ...base, incomeChangePct: whatIf.incomeChangePct, spendChangePct: whatIf.spendChangePct, adjustments: whatIf.adjustments }) : null;
     const shown = sketch ?? plain;
-    const days = daysCashOnHand(state.totals.balanceMinor, countedEntries(), { todayKey: dayKey() });
+    const runway = runwayMonths();
     const cmp = sketch ? compareForecasts(plain, sketch) : null;
 
     const controls = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6 max-w-[720px]">
@@ -60,7 +60,7 @@ function forecastTab() {
 
     return `<p class="text-[13px] ink-3 mb-6 max-w-[70ch]">Built from recurring entries, unpaid invoices, loan schedules and the average of the last three months. A sketch to plan with, not a promise.</p>
         ${factRow('Now', fmt(state.totals.balanceMinor), { strong: true })}
-        ${factRow('Days of cash at the recent rate of spending', days === null ? 'No spending in 90 days' : `${days} days`)}
+        ${factRow('Runway', Number.isFinite(runway) ? `${runway.toFixed(1)} months at the last six months' rate` : 'Not burning down: income covers spending')}
         ${factRow('Usual month (last three)', `in ${fmt(shown.usual.inMinor)} · out ${fmt(shown.usual.outMinor)}`)}
         <p class="text-[15px] mt-6 mb-6">${headline}</p>
         ${controls}

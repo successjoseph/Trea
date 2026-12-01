@@ -3,7 +3,7 @@
  *
  * One form with a switch for the three kinds of entry. Amount comes first and
  * the button repeats it, so the person reads back what they are about to record.
- * Notices appear only when they apply: the approval hold while a large spend is
+ * Notices appear only when they apply: the approval hold while a large record is
  * being typed, the month seal when this entry starts a new month.
  */
 import { state } from '../../core/state.js';

@@ -90,8 +90,6 @@ export async function logAudit(action, {
         actorEmail: session.email,
         actorRole: session.role,
         createdAtMs: now(),
-        // Kept for compatibility with the v1 audit table shape.
-        admin_email: session.email,
         timestamp: serverTimestamp()
     };
     let entry = await buildEntry(chainHead(), fields);

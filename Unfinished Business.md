@@ -9,7 +9,7 @@ Open items, last updated 2026-12-01.
 
 ## Known gaps
 
-- **Approval wording.** The app says "Approve this spend" and "releases it into the balance", which suggests money moves. Decided: change it to "Approve record", after the obsolete-features clean-up.
+- **Old v1 records.** The app no longer writes the v1 fields (`amount`, `total_balance`, `admin_email`), but still reads them, because records from before September 2026 may lack the new fields. Run `node migrations/backfill-legacy-fields.mjs` (a dry run, no writes). If it finds nothing to add, the read fallbacks can be removed too.
 - **Beta providers.** Marked "Beta" in the app. 12 of the 15 connections need a real first payment to confirm their signing and amount units.
 - **Payments are not matched to members.** Connection payments are recorded to the organisation. Decision so far: do not build automatic matching.
 - **Open banking.** Waits on CBN open banking going live.

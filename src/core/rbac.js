@@ -1,10 +1,10 @@
 /**
  * Role-based access control.
  *
- * Four roles, one permission matrix, and per-user grant/deny overrides so an
+ * Five roles, one permission matrix, and per-user grant/deny overrides so an
  * owner can hand a single extra capability to one person without inventing a
  * new role. Everything here is a *UX* gate - the authoritative copy of this
- * matrix lives in firestore.rules, because anything enforced only in the
+ * matrix lives in firestore.rules.v3, because anything enforced only in the
  * browser is enforced nowhere.
  */
 import { state } from './state.js';
@@ -29,7 +29,7 @@ export const ROLE_DESCRIPTIONS = {
     owner: 'Full control, including managing people and org settings. Cannot be removed by anyone but another owner.',
     admin: 'Runs day-to-day treasury: records money in and out, manages members, budgets and goals.',
     accountant: 'Keeps the books: records entries, posts journals, runs payroll and tax, and can reopen or lock a closed month.',
-    trustee: 'Oversight only. Reviews and approves large spends, reconciles against the bank, reads the full audit trail.',
+    trustee: 'Oversight only. Reviews and approves large records, reconciles against the bank, reads the full audit trail.',
     viewer: 'Read-only access to balances and reports.'
 };
 
@@ -41,7 +41,7 @@ export const PERMISSIONS = {
     'tx.void': 'Reverse a published transaction',
     'tx.approve': 'Approve transactions above the threshold',
     'member.manage': 'Add, edit and archive members',
-    'snapshot.create': 'Take a manual balance snapshot',
+    'snapshot.create': 'Seal month-end balances',
     'budget.manage': 'Create and edit budgets',
     'goal.manage': 'Create and edit savings goals',
     'recurring.manage': 'Manage recurring entries',

@@ -53,22 +53,22 @@ directly gets the same answers.
 ## What it does
 
 **Ledger integrity**
-1. 30-second correction window - entries are held out of every total until released.
+1. 30-second correction window - entries are held out of every total until the window ends.
 2. Correct or discard while pending; after release the ledger is append-only.
-3. Reversing entries for released mistakes, linked both ways so the pair nets to zero.
+3. Reversing entries for counted mistakes, linked both ways so the pair nets to zero.
 4. Automatic month-end sealing, triggered by the first entry of a new month.
 5. Gap-filling: months with no activity in between are each sealed with their own correct closing figure.
-6. Manual mid-month checkpoints, marked distinctly from auto-sealed months.
+6. Month closing in Books > Months: closed months are locked, and a reopen is logged with a reason.
 7. Integer minor-unit money throughout - no floating-point drift in the balance.
 8. Signed amounts with rule-enforced signs, so a debit can never add to the balance.
 9. Effective dates separate from entry dates, for cheques that clear late.
 10. Data-integrity sweep: mis-signed debits, orphaned credits, undated rows, likely duplicates, snapshots that drifted after a back-dated entry.
 
 **Governance**
-11. Four roles - owner, admin, trustee, viewer - with a documented permission matrix.
+11. Five roles - owner, admin, accountant, trustee, viewer - with a documented permission matrix.
 12. Per-person permission overrides, so one extra capability does not need a new role.
 13. Suspend (keeps history attributable) and revoke (removes access) as separate actions.
-14. Dual approval: spending over a configurable threshold is held out of the balance until someone *other than the person who recorded it* approves.
+14. Dual approval: a money-out record over a configurable threshold is not counted until someone *other than the person who recorded it* approves the record. The payment itself is not affected.
 15. Tamper-evident audit log - each entry carries the SHA-256 hash of the one before it.
 16. One-click chain verification that names the exact entry where the chain breaks.
 17. Re-authentication prompt before granting, changing or revoking access.
@@ -80,7 +80,7 @@ directly gets the same answers.
 21. Category budgets with live utilisation and overspend alerts.
 22. Savings goals with progress, deadline tracking and required monthly contribution.
 23. Recurring entries that materialise on next open, exactly once per month - no scheduler.
-24. Bank reconciliation that records discrepancies as evidence instead of plugging them.
+24. Bank statement import and reconciliation in Books > Statements: discrepancies are recorded as evidence, never plugged.
 
 **Insight**
 25. KPIs: burn rate, average income, runway, net flow, month-over-month variance.
@@ -90,7 +90,7 @@ directly gets the same answers.
 
 **Working with the data**
 29. Export to multi-sheet Excel, CSV, or a full JSON backup - identical columns in every format.
-30. CSV import with a mandatory dry run: per-row errors and warnings, duplicate detection, nothing written until confirmed.
+30. Bank statement import (Excel or CSV) that finds the columns, marks lines already recorded, and writes nothing until confirmed.
 
 **The app itself**
 31. Installable PWA with offline reads via Firestore's persistent cache.
@@ -241,7 +241,7 @@ sw.js                 app-shell cache (same-origin GETs only)
 src/core/             fb, state, bus, rbac, money, time, dom
 src/data/             ledger (status derivation, totals), transactions, audit, live
 src/features/         snapshots, pending, people, records, analytics,
-                      exports, importer, search, session, demo
+                      exports, search, session, demo
 src/ui/               app shell, components, charts, theme, shortcuts, toast, views/
 ```
 
@@ -273,9 +273,9 @@ the remaining hardening recommendations.
 ## Testing
 
 No automated test suite yet. The flows verified by hand against the local demo:
-pending release into the balance, correction inside the window, discard,
+pending (not counted in the balance yet), correction inside the window, discard,
 post-window reversal, automatic month sealing and backfill, audit-chain
-verification, role granting, and CSV import validation.
+verification, role granting, and statement import.
 
 The highest-value tests to add first are unit tests for `src/data/ledger.js` and
 `src/features/snapshots.js` - both are pure functions over plain arrays, and they

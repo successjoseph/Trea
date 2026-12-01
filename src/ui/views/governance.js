@@ -37,7 +37,7 @@ function approvalsTab() {
     const list = held();
     const threshold = approvalThresholdMinor();
     const rule = threshold
-        ? `Spending of ${fmt(threshold)} or more waits for a second trustee.`
+        ? `A money-out record of ${fmt(threshold)} or more is not counted until a second trustee approves the record. The payment itself is not affected.`
         : 'No approval threshold is set, so nothing waits.';
     if (!list.length) return `<p class="text-[13px] ink-3 mb-6">${escapeHtml(rule)}</p>${emptyLine('Nothing is waiting.')}`;
 

@@ -196,7 +196,7 @@ export function render() {
                 <p class="text-sm ink-3">Total balance</p>
                 <p class="text-[clamp(32px,4.5vw,44px)] leading-[1.1] font-semibold tracking-[-0.02em] tabular-nums mt-1">${escapeHtml(fmt(totals.balanceMinor))}</p>
                 <p class="text-sm ink-2 mt-2">${totals.pendingCount
-                    ? `${escapeHtml(fmt(totals.pendingMinor, { showSign: true }))} pending release`
+                    ? `${escapeHtml(fmt(totals.pendingMinor, { showSign: true }))} not counted yet`
                     : 'Every entry counted'}</p>
             </div>
             <div class="min-w-0">

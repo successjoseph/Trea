@@ -18,6 +18,7 @@ import {
 import { applyFilters, activeFilterCount, knownCategories, EMPTY_FILTERS } from '../../features/search.js';
 import { closingOf } from '../../features/snapshots.js';
 import { DEFAULT_CATEGORIES } from '../../data/transactions.js';
+import { allJournals, chart } from '../../features/books.js';
 import { pageTitle, button, select, statusDot, emptyState } from '../components.js';
 
 const TYPE_LABELS = { credit: 'Dues', debit: 'Money Out', income: 'Money In', adjustment: 'Adjustment' };
@@ -313,6 +314,19 @@ function fact(label, value) {
 
 const link = (id, label) => `<button type="button" data-action="ledger:open" data-id="${escapeHtml(id)}" class="text-[color:var(--action-ink)] font-medium hover:underline">${escapeHtml(label)}</button>`;
 
+/** The debit and credit lines this entry makes in the books, once it counts. */
+function bookLines(tx) {
+    const j = allJournals().find((x) => x.id === 'tx:' + tx.id);
+    if (!j) return '';
+    const accounts = chart();
+    const name = (code) => accounts.find((a) => a.code === code)?.name ?? `Account ${code}`;
+    return `<details class="mt-4"><summary class="text-[13px] ink-3 cursor-pointer">In the books</summary>
+        <table class="w-full text-[13px] mt-2"><thead><tr class="ink-3 text-left"><th class="py-1 font-medium">Account</th><th class="py-1 font-medium text-right">Debit</th><th class="py-1 font-medium text-right">Credit</th></tr></thead>
+        <tbody>${j.lines.map((l) => `<tr class="hairline-t"><td class="py-1.5">${escapeHtml(l.account)} ${escapeHtml(name(l.account))}</td>
+            <td class="py-1.5 text-right tabular-nums">${l.amountMinor > 0 ? escapeHtml(fmt(l.amountMinor)) : ''}</td>
+            <td class="py-1.5 text-right tabular-nums">${l.amountMinor < 0 ? escapeHtml(fmt(-l.amountMinor)) : ''}</td></tr>`).join('')}</tbody></table></details>`;
+}
+
 /** Everything about one entry, with the actions that apply to it now. */
 export function renderEntryDialog(id) {
     const tx = state.transactions.find((t) => t.id === id);
@@ -373,6 +387,7 @@ export function renderEntryDialog(id) {
             ${fact('Reversed by', tx.reversedById ? link(tx.reversedById, reversal ? `${fmt(reversal.amountMinor ?? 0, { showSign: true })} on ${fmtDate(effectiveMs(reversal))}` : 'Open reversal') : '')}
             ${fact('Reverses', tx.reversalOfId ? link(tx.reversalOfId, 'Open original entry') : '')}
         </dl>
+        ${bookLines(tx)}
         ${actions ? `<div class="flex flex-wrap justify-end gap-2 mt-5">${actions}</div>` : ''}
     </div>`;
 }

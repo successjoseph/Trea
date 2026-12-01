@@ -132,7 +132,7 @@ export function renderAddConnectionDialog() {
     const item = (p) => {
         const isImport = p.status === 'import';
         const action = isImport
-            ? button('Import', { action: 'nav', data: { target: 'reports/data' }, tone: 'ghost', size: 'sm' })
+            ? button('Import', { action: 'nav', data: { target: 'books/statements' }, tone: 'ghost', size: 'sm' })
             : demo ? '' : button('Connect', { action: 'conn:create', data: { provider: p.id }, size: 'sm' });
         return `<li class="hairline-t py-3">
             <div class="flex items-center gap-4 min-h-[44px]">

@@ -85,15 +85,16 @@ export function renderAccountDialog(code) {
 /* --------------------------------------------------------------- Journal */
 
 function journalTab() {
-    const journals = allJournals().slice().reverse();
-    const filter = state.ui.bookSource ?? 'all';
+    // Ledger entries are in the Ledger, each with its own lines; this list is everything else.
+    const journals = allJournals().filter((j) => j.source !== 'entry').slice().reverse();
+    const filter = state.ui.bookSource === 'entry' ? 'all' : (state.ui.bookSource ?? 'all');
     const shown = journals.filter((j) => filter === 'all' || j.source === filter).slice(0, 200);
     const select = `<select class="${INPUT_CLASS} max-w-[220px]" data-change="books:source" aria-label="Show">
-        ${[['all', 'Everything'], ['manual', 'Journals only'], ['entry', 'Entries'], ['invoice', 'Invoices'], ['payroll', 'Payroll'], ['depreciation', 'Depreciation']]
+        ${[['all', 'Everything'], ['manual', 'Journals only'], ['invoice', 'Invoices'], ['payroll', 'Payroll'], ['depreciation', 'Depreciation']]
             .map(([v, l]) => `<option value="${v}"${v === filter ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
     const voided = (state.journals ?? []).filter((j) => j.voidedAtMs).length;
     return `<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <p class="text-[13px] ink-3">${journals.length} journals${voided ? ` · ${voided} void, kept for the record` : ''}</p>${select}</div>
+            <p class="text-[13px] ink-3">${journals.length} journals${voided ? ` · ${voided} void, kept for the record` : ''} · money in and out is in the Ledger; open an entry to see its lines</p>${select}</div>
         ${shown.length ? `<ul class="hairline-b">${shown.map((j) => {
             const total = j.lines.filter((l) => l.amountMinor > 0).reduce((s, l) => s + l.amountMinor, 0);
             const late = j.monthKey !== String(j.date).slice(0, 7);

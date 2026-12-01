@@ -98,9 +98,6 @@ export async function createTransaction(input) {
         type,
         userId,
         amountMinor,
-        // v1-compatible mirror in major units, so anything still reading
-        // `amount` keeps working.
-        amount: amountMinor / 100,
         category: input.category || defaultCategoryFor(type),
         tags: normaliseTags(input.tags),
         reason: (input.reason || '').slice(0, 400),
@@ -222,7 +219,6 @@ export async function correctTransaction(id, patch) {
         const amountMinor = tx.type === 'debit' ? -magnitude : magnitude;
         validate({ type: tx.type, amountMinor, userId: tx.userId, reason: patch.reason ?? tx.reason });
         update.amountMinor = amountMinor;
-        update.amount = amountMinor / 100;
     }
     if (patch.reason !== undefined) update.reason = String(patch.reason).slice(0, 400);
     if (patch.category !== undefined) update.category = patch.category;
@@ -269,7 +265,7 @@ export async function discardPending(id) {
     const tx = state.transactions.find((t) => t.id === id);
     if (!tx) return;
     if (!isCorrectable(tx)) {
-        throw new ValidationError('Too late to discard - this entry has been released into the balance.');
+        throw new ValidationError('Too late to discard: this entry already counts in the balance. Reverse it instead.');
     }
     const ownEntry = tx.createdBy === state.session.email;
     if (!can(ownEntry ? 'tx.correct' : 'tx.correct.any')) {
@@ -313,7 +309,7 @@ export async function commitMaturedEntries() {
 }
 
 /**
- * Reverse a released transaction.
+ * Reverse a counted transaction.
  *
  * The original is never edited or deleted - that is what "no more correction"
  * means. Instead an equal and opposite entry is posted, linked both ways, and
@@ -338,7 +334,6 @@ export async function reverseTransaction(id, reason) {
         type: 'adjustment',
         userId: tx.userId,
         amountMinor: -original,
-        amount: -original / 100,
         category: tx.category || 'Other',
         tags: ['reversal'],
         reason: `Reversal: ${String(reason).slice(0, 300)}`,

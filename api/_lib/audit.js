@@ -62,7 +62,6 @@ export async function appendAudit(orgId, fields) {
                 const entry = buildEntry(head, { ...fields, nowMs: Date.now() });
                 t.create(logs.doc('seq-' + entry.seq), {
                     ...entry,
-                    admin_email: entry.actorEmail,
                     source: 'server',
                     timestamp: FieldValue.serverTimestamp()
                 });

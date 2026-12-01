@@ -91,10 +91,7 @@ function buildSnapshotPayload(mk, { auto }) {
         auto,
         generatedBy: state.session?.email ?? 'system',
         createdAtMs: now(),
-        timestamp: serverTimestamp(),
-        // v1 read `total_balance` in major units; keep it so old views and any
-        // existing exports still resolve.
-        total_balance: closingBalanceMinor / 100
+        timestamp: serverTimestamp()
     };
 }
 
@@ -169,27 +166,6 @@ export async function ensureRolloverSnapshots(targetMonth = monthKey()) {
     } finally {
         rolloverInFlight = null;
     }
-}
-
-/**
- * Manual snapshot of the *current* month-to-date position. Distinct from an
- * auto-sealed month: it is marked `auto: false` and overwrites, because a
- * mid-month checkpoint is a live figure, not a sealed one.
- */
-export async function takeManualSnapshot() {
-    const mk = monthKey();
-    const payload = { ...buildSnapshotPayload(mk, { auto: false }), sealed: false };
-
-    if (isDemo()) {
-        demoSet('snapshots', mk, payload);
-        return payload;
-    }
-
-    await setDoc(doc(db, paths.snapshot(state.session.orgId, mk)), payload, { merge: true });
-    await logAudit(`Took a manual balance snapshot for ${monthLabel(mk)}`, {
-        category: AUDIT_CATEGORY.MONEY, targetId: mk
-    });
-    return payload;
 }
 
 /**

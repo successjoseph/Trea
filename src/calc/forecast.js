@@ -101,22 +101,6 @@ export function forecast(opts) {
     return { rows, usual, lowest, firstShortMonth: firstShort?.monthKey ?? null };
 }
 
-/**
- * Days of cash on hand: how long the balance lasts at the recent rate of
- * spending, ignoring income. Null when nothing was spent.
- */
-export function daysCashOnHand(balanceMinor, entries, { todayKey, days = 90 }) {
-    const from = new Date(`${todayKey}T00:00:00Z`);
-    from.setUTCDate(from.getUTCDate() - days);
-    const fromKey = from.toISOString().slice(0, 10);
-    const spent = entries
-        .filter((e) => (Number(e.amountMinor) || 0) < 0 && String(e.effectiveDate) > fromKey && String(e.effectiveDate) <= todayKey)
-        .reduce((s, e) => s - Number(e.amountMinor), 0);
-    if (!spent) return null;
-    const perDay = spent / days;
-    return Math.max(0, Math.floor(balanceMinor / perDay));
-}
-
 /** Compare a what-if forecast with the base one, month by month. */
 export function compareForecasts(base, whatIf) {
     return base.rows.map((r, i) => ({

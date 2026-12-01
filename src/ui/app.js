@@ -8,28 +8,26 @@
 import { state } from '../core/state.js';
 import { $, $$, mount, escapeHtml, onAction, initActionDelegation, debounce } from '../core/dom.js';
 import { on, emit, EVENTS } from '../core/bus.js';
-import { can, applyPermissionsToDom, basePermissions, ROLE_LABELS, PERMISSIONS, ROLES } from '../core/rbac.js';
+import { can, applyPermissionsToDom, basePermissions, ROLE_LABELS, PERMISSIONS } from '../core/rbac.js';
 import { fmt, toMajor } from '../core/money.js';
-import { monthLabel, monthKey, dayKey, fmtDateTime } from '../core/time.js';
+import { monthLabel, fmtDateTime } from '../core/time.js';
 
 import { ok, err, warn, info, toast, confirmDialog, formDialog, secretDialog } from './toast.js';
 import { initTheme, setPreference, cycleTheme, currentPreference } from './theme.js';
 import { icon } from './icons.js';
 import { initShortcuts, registerCommand, openPalette } from './shortcuts.js';
-import { badge, button, card, sectionHeader } from './components.js';
+import { badge, button } from './components.js';
 
 import {
     createTransaction, correctTransaction, discardPending, reverseTransaction,
     approveTransaction, ValidationError, DEFAULT_CATEGORIES
 } from '../data/transactions.js';
 import { verifyChain } from '../data/audit.js';
-import { takeManualSnapshot } from '../features/snapshots.js';
 import { initPendingRuntime } from '../features/pending.js';
 import { addMember, updateMember, archiveMember, changeUserRole, setPermissionOverrides, suspendUser, revokeUser, ASSIGNABLE_ROLES } from '../features/people.js';
 import { createInvite, issuableRoles, listPasscodes, revokePasscode } from '../features/join.js';
-import { saveBudget, deleteBudget, saveGoal, archiveGoal, saveRecurring, toggleRecurring, deleteRecurring, runDueRecurring, recordReconciliation, saveSettings } from '../features/records.js';
+import { saveBudget, deleteBudget, saveGoal, archiveGoal, saveRecurring, toggleRecurring, deleteRecurring, runDueRecurring, saveSettings } from '../features/records.js';
 import { exportWorkbook, exportCsv, exportJson, exportMemberStatement } from '../features/exports.js';
-import { parseCsv, validateRows, summarise, commitImport, downloadTemplate } from '../features/importer.js';
 import { applyFilters, knownCategories, EMPTY_FILTERS } from '../features/search.js';
 import { signOutNow, requireRecentAuth } from '../features/session.js';
 import { resetDemo } from '../features/demo.js';
@@ -83,8 +81,8 @@ const NAV_GROUPS = [
 // Aliases so an alert can say `view: 'budgets'` without knowing the layout.
 const VIEW_ALIASES = {
     budgets: 'planning/budgets', goals: 'planning/goals', recurring: 'planning/recurring',
-    approvals: 'governance/approvals', audit: 'governance/audit', snapshots: 'reports/month-end',
-    reconcile: 'reports/reconciliation', transactions: 'ledger'
+    approvals: 'governance/approvals', audit: 'governance/audit', snapshots: 'books/months',
+    reconcile: 'books/statements', transactions: 'ledger'
 };
 
 /** '#planning/goals?x=1' becomes { id: 'planning', sub: 'goals', query: 'x=1' }. */
@@ -94,7 +92,6 @@ function parseTarget(target) {
     return { id, sub: rest.length ? decodeURIComponent(rest.join('/')) : null, query };
 }
 
-let importCandidates = [];
 
 /* ------------------------------------------------------------- Rendering */
 
@@ -646,20 +643,13 @@ function registerActions() {
         closeEntryDialog();
         const tx = state.transactions.find((t) => t.id === id);
         const yes = await confirmDialog({
-            title: 'Approve this spend?',
-            body: `${fmt(tx?.amountMinor ?? 0)} - ${tx?.reason ?? ''}. Approving releases it into the balance.`,
-            confirmLabel: 'Approve'
+            title: 'Approve record?',
+            body: `${fmt(tx?.amountMinor ?? 0)} - ${tx?.reason ?? ''}. Once approved, it counts in the balance.`,
+            confirmLabel: 'Approve record'
         });
         if (!yes) return;
         await approveTransaction(id);
-        ok('Approved and released.');
-        renderCurrentView();
-    }));
-
-    /* --- snapshots --- */
-    onAction('snapshot:manual', () => run(async () => {
-        const snap = await takeManualSnapshot();
-        ok(`Checkpoint saved for ${monthLabel(snap.monthKey)} at ${fmt(snap.closingBalanceMinor)}.`);
+        ok('Record approved.');
         renderCurrentView();
     }));
 
@@ -738,61 +728,11 @@ function registerActions() {
         renderCurrentView();
     }));
 
-    /* --- reconciliation --- */
-    onAction('reconcile:new', () => run(async () => {
-        const values = await formDialog({
-            title: 'Record reconciliation',
-            submitLabel: 'Record',
-            fields: [
-                { name: 'statementBalance', label: 'Balance on the statement', type: 'number', required: true, hint: `The ledger says ${fmt(state.totals.balanceMinor)}.` },
-                { name: 'asOf', label: 'As of', type: 'date', value: dayKey() },
-                { name: 'note', label: 'Note', hint: 'Optional, such as the bank and page.' }
-            ]
-        });
-        if (!values) return;
-        const result = await recordReconciliation({ statementBalance: values.statementBalance, asOf: values.asOf || dayKey(), note: values.note });
-        if (result.diffMinor === 0) ok('Reconciled. The ledger and the bank agree.');
-        else warn(`Recorded a ${fmt(Math.abs(result.diffMinor))} difference.`);
-        renderCurrentView();
-    }));
-    onAction('reconcile:record', () => run(async () => {
-        const result = await recordReconciliation({
-            statementBalance: $('#recon-balance')?.value,
-            asOf: $('#recon-date')?.value || dayKey(),
-            note: $('#recon-note')?.value
-        });
-        if (result.diffMinor === 0) ok('Reconciled - the ledger and the bank agree.');
-        else warn(`Recorded a ${fmt(Math.abs(result.diffMinor))} discrepancy.`);
-        renderCurrentView();
-    }));
-
     /* --- data --- */
     onAction('export:workbook', () => run(() => exportWorkbook()));
     onAction('export:csv', () => run(() => exportCsv()));
     onAction('export:json', () => run(() => exportJson()));
     onAction('export:csv-filtered', () => run(() => exportCsv(applyFilters())));
-    onAction('import:template', () => downloadTemplate());
-    onAction('import:commit', () => run(async () => {
-        const summary = summarise(importCandidates);
-        const yes = await confirmDialog({
-            title: `Import ${summary.valid} rows?`,
-            body: `Net effect ${summary.netLabel} across ${summary.months.length} month(s). Each row gets its own correction window and audit entry.`,
-            confirmLabel: 'Import',
-            typeToConfirm: summary.valid > 50 ? 'IMPORT' : null
-        });
-        if (!yes) return;
-        const result = await commitImport(importCandidates, {
-            onProgress: (done, total) => {
-                const node = $('#import-progress');
-                if (node) node.textContent = `Importing ${done} of ${total}…`;
-            }
-        });
-        importCandidates = [];
-        if (result.failed.length) warn(`${result.created} imported, ${result.failed.length} rejected.`);
-        else ok(`${result.created} transactions imported.`);
-        renderCurrentView();
-    }));
-    onAction('import:cancel', () => { importCandidates = []; const node = $('#import-preview'); if (node) node.innerHTML = ''; });
 
     /* --- governance --- */
     onAction('audit:verify', () => run(async () => {
@@ -1348,7 +1288,6 @@ function registerCommands() {
     registerCommand({ id: 'go:settings', label: 'Open settings', keys: 's', run: () => openSettings() });
     registerCommand({ id: 'go:connections', label: 'Open connections', keys: 'c', perm: 'settings.manage', run: () => openSettings('connections') });
     registerCommand({ id: 'tx.credit', label: 'Record a credit', perm: 'tx.create', run: () => navigate('record') });
-    registerCommand({ id: 'snapshot', label: 'Take a balance checkpoint', perm: 'snapshot.create', run: () => run(async () => { const s = await takeManualSnapshot(); ok(`Checkpoint saved at ${fmt(s.closingBalanceMinor)}.`); }) });
     registerCommand({ id: 'export.xlsx', label: 'Export Excel workbook', perm: 'data.export', run: () => run(() => exportWorkbook()) });
     registerCommand({ id: 'export.csv', label: 'Export CSV ledger', perm: 'data.export', run: () => run(() => exportCsv()) });
     registerCommand({ id: 'export.json', label: 'Export JSON backup', perm: 'data.export', run: () => run(() => exportJson()) });
@@ -1360,66 +1299,6 @@ function registerCommands() {
 }
 
 /* ------------------------------------------------------------- Wiring */
-
-function wireImportInput() {
-    document.addEventListener('change', async (event) => {
-        if (event.target?.id !== 'import-file') return;
-        const file = event.target.files?.[0];
-        if (!file) return;
-        if (file.size > 5 * 1024 * 1024) return warn('That file is larger than 5MB. Split it into smaller batches.');
-
-        const text = await file.text();
-        const { candidates, fatal } = validateRows(parseCsv(text));
-        const host = $('#import-preview');
-        if (!host) return;
-
-        if (fatal) {
-            importCandidates = [];
-            host.innerHTML = `<div class="rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/30 p-3 text-sm text-rose-800 dark:text-rose-200">${escapeHtml(fatal)}</div>`;
-            return;
-        }
-
-        importCandidates = candidates;
-        const summary = summarise(candidates);
-        const rows = candidates.slice(0, 100).map((c) => `
-            <tr class="border-b border-slate-100 dark:border-slate-700/60 ${c.ok ? '' : 'bg-rose-50 dark:bg-rose-950/20'}">
-                <td class="p-2 text-xs">${c.line}</td>
-                <td class="p-2 text-xs">${escapeHtml(c.preview.effectiveDate ?? '-')}</td>
-                <td class="p-2 text-xs uppercase">${escapeHtml(c.preview.type)}</td>
-                <td class="p-2 text-xs tabular-nums">${escapeHtml(String(c.preview.amount))}</td>
-                <td class="p-2 text-xs">${escapeHtml(c.preview.userId)}</td>
-                <td class="p-2 text-xs">${escapeHtml(c.preview.reason)}</td>
-                <td class="p-2 text-xs">
-                    ${c.errors.map((e) => `<span class="block text-rose-600">${escapeHtml(e)}</span>`).join('')}
-                    ${c.warnings.map((w) => `<span class="block text-amber-600">${escapeHtml(w)}</span>`).join('')}
-                    ${c.ok && c.warnings.length === 0 ? '<span class="text-emerald-600">ok</span>' : ''}
-                </td>
-            </tr>`).join('');
-
-        host.innerHTML = `
-            <div class="rounded-lg border border-slate-200 dark:border-slate-700 p-3">
-                <p class="text-sm mb-2">
-                    <strong>${summary.valid}</strong> of ${summary.total} rows are importable
-                    ${summary.invalid ? `· <span class="text-rose-600">${summary.invalid} rejected</span>` : ''}
-                    ${summary.warnings ? `· <span class="text-amber-600">${summary.warnings} with warnings</span>` : ''}
-                    · net ${escapeHtml(summary.netLabel)}
-                </p>
-                <div class="max-h-72 overflow-auto border border-[color:var(--hairline)] rounded-[10px]">
-                    <table class="w-full text-left">
-                        <thead class="text-[11px] uppercase text-slate-500 sticky top-0 bg-[color:var(--overlay)]">
-                            <tr><th class="p-2">Line</th><th class="p-2">Date</th><th class="p-2">Type</th><th class="p-2">Amount</th><th class="p-2">Member</th><th class="p-2">Reason</th><th class="p-2">Notes</th></tr>
-                        </thead>
-                        <tbody>${rows}</tbody>
-                    </table>
-                </div>
-                <div class="flex gap-2 items-center mt-3">
-                    <button data-action="import:commit" class="min-h-[40px] px-4 rounded-[10px] bg-[color:var(--action-fill)] text-white font-medium hover:brightness-90">Import ${summary.valid} rows</button>
-                    <button data-action="import:cancel" class="min-h-[40px] px-4 rounded-[10px] border border-[color:var(--edge)] hover:bg-[color:var(--hairline)]">Cancel</button>
-                    <span id="import-progress" class="text-xs text-slate-500"></span>
-                </div>
-            </div>`;
-    });
-}
 
 function wireLiveFilterInput() {
     const rerun = debounce(() => {
@@ -1452,7 +1331,6 @@ export function bootUi() {
     initActionDelegation();
     registerActions();
     registerCommands();
-    wireImportInput();
     wireLiveFilterInput();
     recordView.wireRecordForm();
 

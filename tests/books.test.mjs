@@ -15,7 +15,7 @@ import { depreciationSchedule, depreciationJournals } from '../src/calc/deprecia
 import { loanSchedule, effectiveAnnualRate } from '../src/calc/loans.js';
 import { invoiceTotals, invoiceJournal, nextInvoiceNumber, invoiceState } from '../src/calc/invoices.js';
 import { profitAndLoss, balanceSheet, cashFlow, monthsBetween } from '../src/calc/financials.js';
-import { forecast, daysCashOnHand } from '../src/calc/forecast.js';
+import { forecast } from '../src/calc/forecast.js';
 import { fxPositions, revalue, revaluationLines } from '../src/calc/fx.js';
 
 const chart = chartOf();
@@ -349,13 +349,6 @@ test('forecast rolls balances forward and finds the first short month', () => {
     for (let i = 1; i < f.rows.length; i++) assert.equal(f.rows[i].openingMinor, f.rows[i - 1].closingMinor);
     assert.deepEqual(f.rows.map((r) => r.closingMinor), [40000, 30000, -30000, -90000]);
     assert.equal(f.firstShortMonth, '2026-05');
-});
-
-test('days of cash on hand at the recent spending rate', () => {
-    const entries = [{ amountMinor: -90000, effectiveDate: '2026-02-15', monthKey: '2026-02' }];
-    const d = daysCashOnHand(90000, entries, { todayKey: '2026-03-01', days: 90 });
-    assert.equal(Math.round(d), 90);
-    assert.equal(daysCashOnHand(1000, [], { todayKey: '2026-03-01' }), null);
 });
 
 /* ------------------------------------------------------------------ FX */
