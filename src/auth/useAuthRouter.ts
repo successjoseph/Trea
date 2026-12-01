@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { db, doc, getDoc, paths } from '../core/fb.js';
 import { state as legacyState, setSession } from '../core/state.js';
 import {
-    watchAuth, resolveAccess, signInWithGoogle, signInWithApple, signInWithEmail, signUpWithEmail,
+    watchAuth, resolveAccess, signInWithGoogle, signInWithEmail, signUpWithEmail,
     resendVerification, reloadUser, sendPasswordReset, startDemoSession,
     configureAuthPersistence, startIdleWatch, applyOrgSettings, signOutNow
 } from '../features/session.js';
@@ -233,16 +233,6 @@ export function useAuthRouter() {
         }
     }), [withBusy]);
 
-    const signInApple = useCallback(() => withBusy(async () => {
-        try { await signInWithApple(); }
-        catch (error: any) {
-            if (error?.code !== 'auth/popup-closed-by-user' && error?.code !== 'auth/cancelled-popup-request') {
-                console.error('[auth] sign-in failed', error);
-                toastErr(authMessage(error));
-            }
-        }
-    }), [withBusy]);
-
     const forgotPassword = useCallback((email: string) => withBusy(async () => {
         if (!email) { toastErr('Type your email above first, then click Forgot password.'); return; }
         try { await sendPasswordReset(email); }
@@ -336,7 +326,7 @@ export function useAuthRouter() {
     return {
         gate, user, memberships, activeOrgId, rejected, onboardError, onboardCanGoBack, busy,
         NEW_ORG_VALUE,
-        signIn, signUp, signInGoogle, signInApple, forgotPassword, checkVerified, resendVerify, signOut,
+        signIn, signUp, signInGoogle, forgotPassword, checkVerified, resendVerify, signOut,
         joinCode, createOrgSubmit, startDemo, switchOrg, backToOrg
     };
 }

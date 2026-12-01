@@ -297,8 +297,19 @@ async function guarded(fn, request) {
     }
 }
 
+/**
+ * A Vercel rewrite keeps the address the app asked for, so the discovery
+ * documents arrive as /.well-known/oauth-*, sometimes with a path after them.
+ */
+function getStep(request) {
+    const path = new URL(request.url).pathname;
+    if (path.startsWith('/.well-known/oauth-authorization-server')) return 'server-metadata';
+    if (path.startsWith('/.well-known/oauth-protected-resource')) return 'resource-metadata';
+    return step(request);
+}
+
 export function GET(request) {
-    switch (step(request)) {
+    switch (getStep(request)) {
         case 'server-metadata': return serverMetadata(request);
         case 'resource-metadata': return resourceMetadata(request);
         case 'authorize': return guarded(authorize, request);

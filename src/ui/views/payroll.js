@@ -98,7 +98,7 @@ export function render() {
         ? (tab === 'people' ? button('Add person', { action: 'payroll:person-new' })
             : button('Start a run', { action: 'payroll:run-new' }))
         : '';
-    return `${switchTitle('Payroll', TABS, tab, { view: 'payroll', actions })}${unverifiedNote('PAYE uses rates from published summaries that have not been checked against the official text. Check before you pay. These are calculations, not tax advice.')}${tab === 'people' ? peopleTab() : runsTab()}`;
+    return `${switchTitle('Payroll', TABS, tab, { view: 'payroll', actions })}${unverifiedNote('PAYE follows the Nigeria Tax Act 2025. These are calculations, not tax advice.')}${tab === 'people' ? peopleTab() : runsTab()}`;
 }
 
 export const view = { id: 'payroll', label: 'Payroll', render };

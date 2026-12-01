@@ -93,10 +93,15 @@ export function whtOn(grossMinor, typeId, recipient = {}, { dateKey } = {}) {
     const type = rule?.types?.[typeId];
     if (!type) return { whtMinor: 0, rate: 0, rule: cite(rule), reason: rule ? 'Unknown payment type.' : 'No withholding rules for that date.' };
     const kind = recipient.kind === 'individual' ? 'individual' : 'company';
-    let rate = recipient.resident === false ? type.nonResident : type[kind];
-    const reasons = [`${type.label}: ${(rate * 100).toFixed(1).replace(/\.0$/, '')}% for ${recipient.resident === false ? 'a non-resident' : 'a resident ' + kind}`];
+    const nonResident = recipient.resident === false;
+    let rate = nonResident
+        ? (kind === 'individual' && type.nonResidentIndividual != null ? type.nonResidentIndividual : type.nonResident)
+        : type[kind];
+    const who = nonResident ? 'a non-resident' : 'a resident ' + kind;
+    if (rate == null) return { whtMinor: 0, rate: 0, rule: cite(rule), reason: `${type.label}: no withholding for ${who}.` };
+    const reasons = [`${type.label}: ${(rate * 100).toFixed(1).replace(/\.0$/, '')}% for ${who}`];
     if (recipient.hasTin === false && !type.passive && rule.noTinMultiplier) {
-        rate *= rule.noTinMultiplier;
+        rate = Math.min(rate * rule.noTinMultiplier, rule.noTinMaxRate ?? Infinity);
         reasons.push(`doubled because the recipient has no TIN`);
     }
     if (recipient.smallSupplier && Math.abs(grossMinor) <= rule.smallSupplierExemptionMinor && !type.passive) {

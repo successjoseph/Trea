@@ -19,7 +19,7 @@ answer, showed the dashboard. Firestore itself was never told any of this. Anyon
 with a Google account could call the Firestore REST API directly and read or write
 any org's transactions, because the only gate was JavaScript they controlled.
 
-**Now.** `firestore.rules` enforces the full permission matrix server-side -
+**Now.** `firestore.rules.v3` enforces the full permission matrix server-side -
 who may create a transaction, who may correct one and for how long, who may
 approve, who may change roles. `src/core/rbac.js` is a mirror that exists only to
 hide buttons. **Deploy the rules; without them the app is as open as v1 was.**

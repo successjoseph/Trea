@@ -9,9 +9,11 @@ import { state } from '../../core/state.js';
 import { escapeHtml } from '../../core/dom.js';
 import { fmtDate } from '../../core/time.js';
 import { PROVIDERS, providerById } from '../../../shared/providers.js';
-import { button, statusDot, listRow, relativeTime, emptyState } from '../components.js';
+import { button, statusDot, listRow, relativeTime, emptyState, badge } from '../components.js';
 import { API_SCOPES } from '../../../shared/apiScopes.js';
 import { publicOrigin } from '../../features/apiKeys.js';
+
+const betaTag = (p) => (p?.status === 'beta' ? ' ' + badge('Beta') : '');
 
 const CONNECTION_STATUS = {
     needs_keys: ['Needs keys', 'pending'],
@@ -73,7 +75,7 @@ function connectionRow(c) {
     const open = `<button type="button" data-action="conn:open" data-id="${escapeHtml(c.id)}"
         class="flex-1 min-w-0 -ml-2 px-2 py-3 min-h-[56px] text-left rounded-[10px] flex items-center gap-4 hover:bg-[color:var(--hairline)] focus-visible:outline-offset-[-2px]">
         <span class="min-w-0 flex-1">
-            <span class="block text-[15px] font-semibold truncate">${escapeHtml(c.label || provider.name)}</span>
+            <span class="flex items-center gap-2 min-w-0"><span class="text-[15px] font-semibold truncate">${escapeHtml(c.label || provider.name)}</span>${betaTag(provider)}</span>
             <span class="block text-[13px] ink-3 truncate">${failing ? `<span class="text-rose-700 dark:text-rose-400">${escapeHtml(c.lastError)}</span>` : details}</span>
         </span>
         ${failing ? statusDot('Failing', 'danger') : statusDot(label, tone)}
@@ -102,7 +104,8 @@ export function renderConnectionDialog(id) {
     if (!provider) return '';
     const [label] = CONNECTION_STATUS[c.status] ?? ['Unknown'];
     const failing = c.lastError && (!c.lastEventAtMs || c.lastErrorAtMs > c.lastEventAtMs);
-    return panel(c.label || provider.name, `${provider.name} · ${label}`, `
+    return panel(c.label || provider.name, `${provider.name}${provider.status === 'beta' ? ' (beta)' : ''} · ${label}`, `
+        ${provider.status === 'beta' ? `<p class="text-[13px] ink-3 mb-4">Beta: check the first few payments against your provider's dashboard.</p>` : ''}
         ${failing ? `<p class="text-[15px] text-rose-700 dark:text-rose-400 mb-4">${escapeHtml(c.lastError)} ${relativeTime(c.lastErrorAtMs)}</p>` : ''}
         <p class="text-[13px] ink-3 mb-1">Private link (click to copy)</p>
         ${linkChip(c.hookUrl ?? '')}
@@ -122,7 +125,7 @@ export function renderConnectionDialog(id) {
 export function renderAddConnectionDialog() {
     const groups = [
         ['Ready', PROVIDERS.filter((p) => p.status === 'live')],
-        ['Ready, check the first payments', PROVIDERS.filter((p) => p.status === 'beta')],
+        ['Beta: check the first payments', PROVIDERS.filter((p) => p.status === 'beta')],
         ['Statement import', PROVIDERS.filter((p) => p.status === 'import')]
     ].filter(([, list]) => list.length);
     const demo = state.session?.demo;
@@ -134,7 +137,7 @@ export function renderAddConnectionDialog() {
         return `<li class="hairline-t py-3">
             <div class="flex items-center gap-4 min-h-[44px]">
                 <div class="min-w-0 flex-1">
-                    <p class="text-[15px] font-semibold truncate">${escapeHtml(p.name)}</p>
+                    <p class="flex items-center gap-2 min-w-0"><span class="text-[15px] font-semibold truncate">${escapeHtml(p.name)}</span>${betaTag(p)}</p>
                     <p class="text-[13px] ink-3 truncate" title="${escapeHtml(p.records)}">${escapeHtml(p.kind)} · ${escapeHtml(p.records)}</p>
                 </div>
                 ${action}

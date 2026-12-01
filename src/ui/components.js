@@ -323,8 +323,8 @@ export function statementBlock(title, rows, total, { totalLabel = 'Total' } = {}
             <span>${escapeHtml(totalLabel)}</span><span class="tabular-nums">${escapeHtml(fmt(total))}</span></li></ul>`;
 }
 
-/** Shown wherever a figure comes from tax rules that have not been checked against the law. */
-export function unverifiedNote(text = 'Tax rates here are from published summaries and have not been checked against the official text. Check them before you file. These are calculations, not tax advice.') {
+/** Shown wherever a figure comes from the tax rules. */
+export function unverifiedNote(text = 'Rates follow the Nigeria Tax Act 2025. Withholding rates follow a tax firm\'s summary of the 2024 Regulations. These are calculations, not tax advice.') {
     return `<p class="text-[13px] mb-6 max-w-[70ch] flex gap-2 items-start">
         <span class="w-2 h-2 rounded-full shrink-0 bg-amber-500 mt-1.5" aria-hidden="true"></span>
         <span class="ink-2">${escapeHtml(text)}</span></p>`;

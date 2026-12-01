@@ -133,12 +133,14 @@ test('statement lines match ledger entries once each', () => {
 
 /* ----------------------------------------------------------------- Tax */
 
-test('every tax rule set is dated, sourced and marked unverified', () => {
+test('every tax rule set is dated and sourced; sets in force now are checked', () => {
     for (const [name, list] of Object.entries(ALL_RULES)) {
         for (const r of list) {
-            assert.ok(r.id && r.from && r.source, `${name} ${r.id} has id, date and source`);
-            assert.equal(r.verified, false, `${name} ${r.id} is not yet verified`);
+            assert.ok(r.id && r.from && r.source?.url, `${name} ${r.id} has id, date and source`);
+            if (r.verified) assert.ok(['law', 'summary'].includes(r.basis) && r.verifiedBy && r.verifiedOn, `${name} ${r.id} says how it was checked`);
+            else assert.equal(r.basis, null);
         }
+        assert.equal(ruleFor(list, '2026-12-01').verified, true, `${name} in force now is checked`);
         // Periods do not overlap.
         const sorted = [...list].sort((a, b) => a.from.localeCompare(b.from));
         for (let i = 1; i < sorted.length; i++) assert.ok(sorted[i - 1].to && sorted[i - 1].to < sorted[i].from, `${name} rule dates do not overlap`);
@@ -165,6 +167,21 @@ test('VAT inside an amount, and a month return nets output against input', () =>
     assert.equal(r.input.vatMinor, 3750);
     assert.equal(r.payableMinor, 7500 * 3 - 3750);
     assert.equal(r.dueDate, '2026-04-21');
+});
+
+test('checked rates: 2026 PAYE bands, small company and withholding rows', () => {
+    const d = '2026-06-01';
+    assert.deepEqual(ruleFor(ALL_RULES.PAYE, d).bands.map(([, r]) => r), [0, 0.15, 0.18, 0.21, 0.23, 0.25]);
+    assert.equal(ruleFor(ALL_RULES.CIT, d).small.maxTurnoverMinor, 50_000_000 * 100);
+    const w = (type, r) => whtOn(1_000_000, type, r, { dateKey: d });
+    assert.equal(w('services', { kind: 'individual', resident: true }).rate, 0.02);
+    assert.equal(w('goods', { kind: 'company', resident: false }).whtMinor, 0);
+    assert.equal(w('royalty', { kind: 'individual', resident: false }).rate, 0.05);
+    assert.equal(w('royalty', { kind: 'company', resident: false }).rate, 0.10);
+    // No TIN doubles the rate but never above 20%.
+    assert.equal(w('directorFee', { kind: 'individual', resident: false, hasTin: false }).rate, 0.20);
+    assert.equal(w('otherConstruction', { kind: 'company', resident: true, hasTin: false }).rate, 0.10);
+    assert.equal(ruleFor(ALL_RULES.WHT, '2024-12-31'), null);
 });
 
 test('withholding tax doubles without a TIN and splits into deducted and suffered', () => {

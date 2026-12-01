@@ -47,7 +47,7 @@ export async function requireOwner(orgId, user, what = 'do that') {
     return role;
 }
 
-/** Same rule as firestore.rules: role matrix, plus grants, minus denies. Returns the role. */
+/** Same rule as firestore.rules.v3: role matrix, plus grants, minus denies. Returns the role. */
 export async function requireManage(orgId, user, what = 'manage connections') {
     if (typeof orgId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(orgId)) throw new HttpError(400, 'Unknown organisation.');
     const roles = db().collection('orgs').doc(orgId).collection('roles');

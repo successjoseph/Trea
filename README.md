@@ -29,7 +29,7 @@ seal. The snapshot's document ID is the month key, which makes concurrent seals
 idempotent rather than duplicated.
 
 **The browser is not trusted.** Roles and permissions are enforced in
-`firestore.rules`; the client-side matrix in `src/core/rbac.js` is a mirror of it
+`firestore.rules.v3`; the client-side matrix in `src/core/rbac.js` is a mirror of it
 that exists only so buttons can be hidden. Anyone hitting the Firestore REST API
 directly gets the same answers.
 
@@ -113,7 +113,7 @@ online to write the change back. The write-back in `commitMaturedEntries()` only
 makes the stored data match what is already true, so `where('status','==','active')`
 queries stay usable.
 
-`releaseAtMs` is immutable after creation - enforced in `firestore.rules`, not just
+`releaseAtMs` is immutable after creation - enforced in `firestore.rules.v3`, not just
 in the client - so nobody can extend their own window or park money outside the
 balance. Correcting an entry does not restart its clock.
 
@@ -185,7 +185,7 @@ The service worker registers only over HTTPS, so `localhost` runs without one.
 
 The Firebase web config in `src/core/fb.js` holds public client identifiers, not
 secrets - Firebase is designed this way, and hiding the file protects nothing.
-Access control comes from `firestore.rules`.
+Access control comes from `firestore.rules.v3`.
 
 Bootstrapping the first owner has to be done by hand, once, in the Firebase
 console - there is deliberately no self-service path to owner:
@@ -236,7 +236,7 @@ v1 and v2 both read correctly. `readAmountMinor()` accepts either shape.
 ```
 index.html            app shell
 app.js                entry point: auth, listeners, boot
-firestore.rules       the actual security boundary
+firestore.rules.v3    the actual security boundary
 sw.js                 app-shell cache (same-origin GETs only)
 src/core/             fb, state, bus, rbac, money, time, dom
 src/data/             ledger (status derivation, totals), transactions, audit, live

@@ -131,14 +131,6 @@ function SignInPanel({ router }: { router: Router }) {
             </button>
             <button
                 type="button"
-                disabled={router.busy}
-                className="w-full mt-2 min-h-[44px] px-4 rounded-[10px] border border-[color:var(--edge)] font-medium hover:bg-[color:var(--hairline)] transition-colors disabled:opacity-60"
-                onClick={() => router.signInApple()}
-            >
-                Continue with Apple
-            </button>
-            <button
-                type="button"
                 className="w-full mt-2 min-h-[44px] px-4 rounded-[10px] border border-[color:var(--edge)] font-medium hover:bg-[color:var(--hairline)] transition-colors disabled:opacity-60"
                 onClick={() => router.startDemo()}
             >

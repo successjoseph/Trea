@@ -25,11 +25,11 @@ Trea stores personal financial data, so the NDPA applies to Trea itself. That me
 - Manual records (Dues, Money Out, Money In) with a correction window, month sealing, an audit trail and an optional approval threshold.
 - Members, dues and arrears; budgets and goals; runway and alerts.
 - Charts, month-end reports, reconciliation records, CSV import with preview, and exports (Excel, CSV, JSON, member statements).
-- Roles and permissions per organisation; sign-in with email, Google and Apple (Apple needs switching on in Firebase).
+- Roles and permissions per organisation; sign-in with email and Google.
 - Payment connections for 15 providers, and statement import for four more.
 - Read-only API and MCP server with scoped keys (11 endpoints; see `API Guide.md`).
 - **Books** (built 2026-11-30): double-entry journal worked out from every entry, chart of accounts, manual journals, trial balance, months that close, reopen with a reason and lock after filing, bank statement import from Excel or CSV with column mapping, other currencies with dated rates and revaluation, asset register with depreciation, loan schedules. See `ledger-migration.md`.
-- **Tax** (built 2026-11-30): VAT, withholding tax, PAYE, company income tax and the development levy, filing pack per month as Excel. Rules are stored as data with dates and sources. **None is verified yet** against the official text.
+- **Tax** (built 2026-11-30): VAT, withholding tax, PAYE, company income tax and the development levy, filing pack per month as Excel. Rules are stored as data with dates and sources. Rules for 2026 onwards were checked on 2026-12-01 against the gazetted Nigeria Tax Act 2025 and Tax Administration Act 2025. Withholding was checked against PwC's summary of the 2024 Regulations, because their text could not be read.
 - **Reports**: profit and loss, balance sheet and cash flow, printable as PDF and exported to Excel.
 - **Seeing ahead**: cash-flow forecast, days of cash on hand, what-if changes.
 - **Payroll** with payslips, and **invoices** with discounts, VAT and withholding. Trea calculates; it does not pay or collect.
@@ -95,5 +95,4 @@ Built on the ledger as each is needed.
 
 ## Open questions
 
-- Who verifies the tax rules: an accountant review before each rule set goes live? Until then every screen says the rates are unverified.
 - Statement import reads any layout by guessing columns and letting the person correct them. Saved layouts per bank could come later.

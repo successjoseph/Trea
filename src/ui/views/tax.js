@@ -41,7 +41,13 @@ function cited(rule) {
     if (!rule) return '';
     return `<p class="text-[13px] ink-3 mt-6">Rule set ${escapeHtml(rule.id)} · from ${rule.source?.url
         ? `<a class="underline" href="${escapeHtml(rule.source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(rule.source.title)}</a>`
-        : escapeHtml(rule.source?.title ?? '')}${rule.verified ? '' : ' · not yet checked against the official text'}</p>`;
+        : escapeHtml(rule.source?.title ?? '')}${checkedNote(rule)}</p>`;
+}
+
+function checkedNote(rule) {
+    if (rule.basis === 'law') return ` · checked against the law on ${escapeHtml(rule.verifiedOn)}`;
+    if (rule.basis === 'summary') return ` · checked against this summary on ${escapeHtml(rule.verifiedOn)}; the law's own text was not available`;
+    return ' · not checked against the official text';
 }
 
 /* -------------------------------------------------------------------- VAT */
@@ -210,7 +216,9 @@ function rulesTab() {
         <ul class="hairline-b">${list.map((r) => listRow({
             title: r.id,
             details: escapeHtml(`From ${r.from}${r.to ? ' to ' + r.to : ' onwards'} · ${r.source?.title ?? ''}`),
-            right: statusDot(r.verified ? 'Checked' : 'Not checked', r.verified ? 'active' : 'pending')
+            right: statusDot(
+                r.basis === 'law' ? 'Checked against the law' : r.basis === 'summary' ? 'Checked against a summary' : 'Not checked',
+                r.basis === 'law' ? 'active' : 'pending')
         })).join('')}</ul>`).join('');
 }
 

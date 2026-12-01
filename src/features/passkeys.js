@@ -7,7 +7,7 @@
  */
 import { startRegistration, startAuthentication, browserSupportsWebAuthn } from '@simplewebauthn/browser';
 import {
-    auth, EmailAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, GoogleAuthProvider, OAuthProvider
+    auth, EmailAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, GoogleAuthProvider
 } from '../core/fb.js';
 import { state } from '../core/state.js';
 import { formDialog } from '../ui/toast.js';
@@ -40,7 +40,7 @@ export async function post(path, body, { token } = {}) {
 
 /**
  * An ID token from a sign-in in the last few minutes. Asks for the password
- * (or the Google or Apple account) again when the last one is older.
+ * (or the Google account) again when the last one is older.
  * Returns null if the person cancels.
  */
 export async function freshIdToken() {
@@ -66,9 +66,8 @@ export async function freshIdToken() {
             throw new Error('Could not check your password. Try again.');
         }
     } else {
-        const usesApple = user.providerData?.some((p) => p.providerId === 'apple.com');
-        const provider = usesApple ? new OAuthProvider('apple.com') : new GoogleAuthProvider();
-        if (!usesApple) provider.setCustomParameters({ prompt: 'select_account' });
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
         try {
             await reauthenticateWithPopup(user, provider);
         } catch (error) {
