@@ -27,11 +27,9 @@ Invoices, finished payroll runs, depreciation and manual journals are added besi
 - **Categories.** Old categories map by name. Anything unknown lands in Other income or Other expenses. To move it, add a custom account and list the category under it; the journal changes on the next read.
 - **Sealed months stay sealed.** A month with a snapshot is closed. Nothing new goes in; late entries count in the current month with their real date kept.
 
-## Rules to deploy
+## Rules
 
-Deploy `firestore.rules.v3`. It adds the accountant role, blocks new entries in closed or locked months, and covers the new collections: `periods`, `journals`, `accounts`, `fx_rates`, `employees`, `payroll_runs`, `assets`, `loans`, `invoices` and `meta/tax`.
-
-Run `migrations/bootstrap-roles-from-legacy-users.mjs` only for orgs still on v1 roles. It now knows the accountant role.
+`firestore.rules.v3` is deployed. It adds the accountant role, blocks new entries in closed or locked months, and covers the new collections: `periods`, `journals`, `accounts`, `fx_rates`, `employees`, `payroll_runs`, `assets`, `loans`, `invoices` and `meta/tax`.
 
 ## Undoing it
 
