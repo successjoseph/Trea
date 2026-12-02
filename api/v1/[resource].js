@@ -33,6 +33,8 @@ export async function GET(request) {
         const known = new Set(Object.keys(tool.inputSchema.properties ?? {}));
         const args = {};
         for (const [key, value] of url.searchParams) {
+            // Vercel passes the [resource] path segment as ?resource=...; it is the route, not an argument.
+            if (key === 'resource' && !known.has(key)) continue;
             if (!known.has(key)) return reply(400, { error: `Unknown query parameter "${key}". This endpoint takes: ${[...known].join(', ') || 'none'}.` });
             args[key] = value;
         }
