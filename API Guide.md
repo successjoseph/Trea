@@ -1,6 +1,6 @@
 # Trea API
 
-**Trea** · by Trea · Version 1.1.0
+**Trea** · by TMC LTD · Version 1.1.0
 
 Keep your organisation's money records accurate and let your apps and AI assistants read and update them.
 
@@ -11,7 +11,7 @@ Keep your organisation's money records accurate and let your apps and AI assista
 | | |
 | --- | --- |
 | **Name** | Trea |
-| **Developer** | Trea |
+| **Developer** | TMC LTD |
 | **Version** | 1.1.0 (MCP server `trea`) |
 | **Categories** | Finance & accounting · Reports & analytics · Records |
 | **Region** | Nigeria. Amounts are in naira (₦), and dates and months use Lagos time (WAT, UTC+1). |
