@@ -6,6 +6,8 @@
  *      changed) and the month it counts in (`monthKey`).
  *   2. A closed month takes nothing new. A late entry counts in the first open
  *      month from today and keeps its real date, marked with `lateFrom`.
+ *      A month that was never sealed but comes before a sealed month counts as
+ *      closed too: an entry there would change every later sealed balance.
  *   3. The owner or an accountant can reopen a closed month, with a reason.
  *      The reopening is logged with name and time.
  *   4. A locked month (taxes or reports filed) is final. It never reopens.
@@ -57,13 +59,26 @@ export function isClosed(mk, index) {
 }
 
 /**
+ * True when `mk` was never sealed and a later month was. Reopening the later
+ * month does not help: closing it again carries forward a change to its own
+ * net, not to its opening balance.
+ */
+function closedAfter(mk, index) {
+    if (periodState(mk, index) !== 'open') return false;
+    for (const later of [...index.sealed, ...index.byMonth.keys()]) {
+        if (later > mk && periodState(later, index) !== 'open') return true;
+    }
+    return false;
+}
+
+/**
  * Where an entry dated `dateKey` (YYYY-MM-DD) counts.
  * Returns { monthKey, lateFrom } - `lateFrom` is the real month when the entry
  * had to move, otherwise null.
  */
 export function postingMonth(dateKey, index, currentMonth) {
     const real = String(dateKey).slice(0, 7);
-    if (!isClosed(real, index)) return { monthKey: real, lateFrom: null };
+    if (!isClosed(real, index) && !closedAfter(real, index)) return { monthKey: real, lateFrom: null };
     // First open month from today. The loop is bounded: only a run of locked
     // future months could keep it going, and two years is far past that.
     let mk = currentMonth > real ? currentMonth : nextMonth(real);

@@ -86,6 +86,21 @@ test('a reopened month takes entries; a locked one never does', () => {
     assert.equal(postingMonth('2026-02-15', index, '2026-03').monthKey, '2026-03');
 });
 
+test('a never-sealed month before a closed month takes nothing new', () => {
+    // March was sealed while February had no entries. A February entry would
+    // change March's sealed balance, so it counts late in the current month.
+    const index = periodIndex({ snapshots: [{ id: '2026-03' }], periods: [] });
+    assert.equal(periodState('2026-02', index), 'open');
+    assert.deepEqual(postingMonth('2026-02-10', index, '2026-05'), { monthKey: '2026-05', lateFrom: '2026-02' });
+    // A month after the last closed one is unaffected.
+    assert.deepEqual(postingMonth('2026-04-10', index, '2026-05'), { monthKey: '2026-04', lateFrom: null });
+    // Reopening March does not open February: March's opening balance is sealed.
+    const reopened = periodIndex({ snapshots: [{ id: '2026-03' }], periods: [{ id: '2026-03', reopened: true }] });
+    assert.deepEqual(postingMonth('2026-02-10', reopened, '2026-05'), { monthKey: '2026-05', lateFrom: '2026-02' });
+    // March itself, reopened, still takes its own entries.
+    assert.equal(postingMonth('2026-03-10', reopened, '2026-05').lateFrom, null);
+});
+
 test('tax returns use the month a late entry counts in', () => {
     assert.equal(countsOn({ effectiveDate: '2026-01-15', monthKey: '2026-03', lateFrom: '2026-01' }), '2026-03-01');
     assert.equal(countsOn({ effectiveDate: '2026-03-15', monthKey: '2026-03', lateFrom: null }), '2026-03-15');
