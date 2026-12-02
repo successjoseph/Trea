@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/passcodes.test.mjs tests/adapters.test.mjs tests/api.test.mjs"
+    "test": "node --experimental-test-module-mocks --test tests/*.test.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^13.3.0",

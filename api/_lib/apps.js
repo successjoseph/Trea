@@ -45,6 +45,14 @@ const random = () => crypto.randomBytes(32).toString('base64url');
 export const tokenId = (token) => sha256('app-token:' + token);
 
 export const grantRef = (orgId, grantId) => db().collection('orgs').doc(orgId).collection('app_grants').doc(grantId);
+/**
+ * The document that holds a caller's pause state, 5-minute window and
+ * counters: an app's approval, or a read-and-change key ("key:<keyId>").
+ */
+export const holderRef = (orgId, grantId) => String(grantId).startsWith('key:')
+    ? db().collection('orgs').doc(orgId).collection('api_keys').doc(String(grantId).slice(4))
+    : grantRef(orgId, grantId);
+
 export const requestsOf = (orgId) => db().collection('orgs').doc(orgId).collection('app_requests');
 
 /** What an approval lets the app call. */
@@ -152,10 +160,10 @@ export async function authenticateAny(request) {
     return authenticate(request);
 }
 
-/** Stop the app until the owner resumes it. */
+/** Stop the app or key until the owner resumes it. */
 export async function pauseApp(ctx, reason) {
     const nowMs = Date.now();
-    await grantRef(ctx.orgId, ctx.grantId).update({ status: 'paused', pausedAtMs: nowMs, pausedReason: reason, sensitiveUntilMs: 0 });
+    await holderRef(ctx.orgId, ctx.grantId).update({ status: 'paused', pausedAtMs: nowMs, pausedReason: reason, sensitiveUntilMs: 0 });
     await appendAudit(ctx.orgId, {
         action: `Paused ${ctx.appName}: ${reason}`,
         category: 'security', actorEmail: 'trea', actorRole: 'system', targetId: ctx.grantId,
@@ -169,7 +177,7 @@ export async function pauseApp(ctx, reason) {
  */
 export async function countActivity(ctx, kind) {
     const firestore = db();
-    const ref = grantRef(ctx.orgId, ctx.grantId);
+    const ref = holderRef(ctx.orgId, ctx.grantId);
     const nowMs = Date.now();
     const over = await firestore.runTransaction(async (t) => {
         const snap = await t.get(ref);

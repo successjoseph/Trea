@@ -37,7 +37,8 @@ test('a read-only approval cannot run app tools', async () => {
     const ctx = { kind: 'app', access: 'read', orgId: 'x', grantId: 'g' };
     assert.equal(canWrite(ctx), false);
     await assert.rejects(runAppTool(APP_TOOLS[0], {}, ctx), (e) => e instanceof ToolError && e.status === 403);
-    assert.equal(canWrite({ kind: 'key', access: 'write' }), false);
+    assert.equal(canWrite({ kind: 'key', access: 'read' }), false);
+    assert.equal(canWrite({ kind: 'key', access: 'write' }), true);
     assert.equal(canWrite({ kind: 'app', access: 'write' }), true);
 });
 

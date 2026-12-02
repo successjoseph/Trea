@@ -15,6 +15,12 @@ import { emit, EVENTS } from '../core/bus.js';
 
 const FRESH_MS = 4.5 * 60 * 1000;
 
+/** The browser's own reason a passkey step failed, in a short sentence. */
+function reason(error) {
+    const text = String(error?.message ?? '').trim();
+    return text ? text.replace(/\.?$/, '.') : 'the browser gave no reason.';
+}
+
 export const passkeysSupported = () => browserSupportsWebAuthn();
 
 /** POST to a Trea endpoint as the signed-in person. */
@@ -100,7 +106,7 @@ export function ensurePasskeys() {
     if (state.passkeys === null && !loading) refreshPasskeys();
 }
 
-/** Create a passkey on this device. Returns its name, or null if cancelled. */
+/** Create a passkey, saved by the password manager or device. Returns its name, or null if cancelled. */
 export async function addPasskey(name) {
     if (!passkeysSupported()) throw new Error('This browser cannot use passkeys.');
     const token = await freshIdToken();
@@ -111,11 +117,11 @@ export async function addPasskey(name) {
         response = await startRegistration({ optionsJSON: options });
     } catch (error) {
         if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') return null;
-        if (error?.name === 'InvalidStateError') throw new Error('This device already has a Trea passkey.');
-        throw new Error('The passkey was not created. Try again.');
+        if (error?.name === 'InvalidStateError') return { alreadySaved: true };
+        throw new Error('The passkey was not created: ' + reason(error));
     }
     const saved = await post('/api/passkeys', { action: 'register', response, name }, { token });
-    return saved.name;
+    return { name: saved.name };
 }
 
 export const renamePasskey = (id, name) => post('/api/passkeys', { action: 'rename', id, name });
@@ -135,6 +141,6 @@ export async function passkeyProof(purpose) {
         return await startAuthentication({ optionsJSON: options });
     } catch (error) {
         if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') return null;
-        throw new Error('Your passkey was not accepted. Try again.');
+        throw new Error('Your passkey was not accepted: ' + reason(error));
     }
 }

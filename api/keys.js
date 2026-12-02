@@ -1,19 +1,24 @@
 /**
  * Manage API keys for an org.
  *
- *   POST   /api/keys   { orgId, name, scopes[] }  -> { id, key }   (key shown once)
- *   DELETE /api/keys   { orgId, id }              -> { ok }
+ *   POST   /api/keys   { orgId, name, scopes[] }                          -> { id, key }   (key shown once)
+ *   POST   /api/keys   { orgId, name, scopes[], access: 'write', id, passkey } read-and-change key
+ *   DELETE /api/keys   { orgId, id }                                      -> { ok }
  *
  * Auth: Firebase ID token, and the caller needs 'settings.manage' in that org.
- * Every key is read only. See api/_lib/apikeys.js for storage.
+ * A key belongs to the person who made it; the owner can revoke any key, anyone
+ * else only their own. A read-and-change key is owner only and needs the
+ * owner's passkey, answered for that one key ("key:<orgId>:<id>").
+ * See api/_lib/apikeys.js.
  */
 import { db } from './_lib/admin.js';
-import { json, HttpError, caller, requireManage } from './_lib/http.js';
+import { json, HttpError, caller, requireManageRole } from './_lib/http.js';
 import { newApiKey, keyLookupId } from './_lib/apikeys.js';
 import { appendAudit } from './_lib/audit.js';
-import { API_SCOPES, API_SCOPE_IDS } from '../shared/apiScopes.js';
+import { API_SCOPES, API_SCOPE_IDS, KEY_ID_PATTERN } from '../shared/apiScopes.js';
+import { verifyPasskey } from './_lib/passkeys.js';
+import { MAX_ACTIVE_KEYS, canRevokeKey } from '../shared/apiKeyPolicy.js';
 
-const MAX_ACTIVE_KEYS = 20;
 const scopeLabel = (id) => API_SCOPES.find((s) => s.id === id)?.label ?? id;
 
 async function handle(request) {
@@ -21,7 +26,8 @@ async function handle(request) {
     let body;
     try { body = await request.json(); } catch { throw new HttpError(400, 'Bad request.'); }
     const { orgId } = body ?? {};
-    const actorRole = await requireManage(orgId, user, 'manage API keys');
+    const actor = await requireManageRole(orgId, user, 'manage API keys');
+    const actorRole = actor.role;
     const actorEmail = (user.email ?? user.uid).toLowerCase();
     const firestore = db();
     const keys = firestore.collection('orgs').doc(orgId).collection('api_keys');
@@ -33,26 +39,38 @@ async function handle(request) {
         const scopes = [...new Set(Array.isArray(body.scopes) ? body.scopes : [])].filter((s) => API_SCOPE_IDS.includes(s));
         if (!scopes.length) throw new HttpError(400, 'Pick at least one thing the key can read.');
 
-        const active = await keys.where('status', '==', 'active').count().get();
-        if (active.data().count >= MAX_ACTIVE_KEYS) throw new HttpError(400, `An organisation can have ${MAX_ACTIVE_KEYS} keys. Revoke one first.`);
+        const access = body.access === 'write' ? 'write' : 'read';
+
+        const live = await keys.where('status', 'in', ['active', 'paused']).count().get();
+        if (live.data().count >= MAX_ACTIVE_KEYS) throw new HttpError(400, `An organisation can have ${MAX_ACTIVE_KEYS} keys. Revoke one first.`);
+
+        let metaRef = keys.doc();
+        if (access === 'write') {
+            if (actorRole !== 'owner') throw new HttpError(403, 'Only the owner can make a key that can change things.');
+            const id = String(body.id ?? '');
+            if (!KEY_ID_PATTERN.test(id)) throw new HttpError(400, 'Bad request.');
+            await verifyPasskey(user.uid, body.passkey, `key:${orgId}:${id}`, request);
+            metaRef = keys.doc(id);
+        }
 
         const key = newApiKey();
         const lookupId = keyLookupId(key);
-        const metaRef = keys.doc();
         const batch = firestore.batch();
         batch.create(firestore.collection('api_keys').doc(lookupId), {
-            orgId, keyId: metaRef.id, scopes, active: true, createdAtMs: nowMs, lastUsedAtMs: 0
+            orgId, keyId: metaRef.id, scopes, access, active: true, createdByUid: user.uid, createdAtMs: nowMs, lastUsedAtMs: 0
         });
         batch.create(metaRef, {
-            name, scopes, status: 'active', lookupId,
+            name, scopes, access, status: 'active', lookupId,
             hint: key.slice(0, 8) + '…' + key.slice(-4),
-            createdBy: actorEmail, createdAtMs: nowMs, lastUsedAtMs: null
+            createdBy: actorEmail, createdByUid: user.uid, createdAtMs: nowMs, lastUsedAtMs: null
         });
         await batch.commit();
         await appendAudit(orgId, {
-            action: `Created API key "${name}" (${scopes.map(scopeLabel).join(', ')})`,
+            action: `Created API key "${name}" (${access === 'write' ? 'read and change; reads ' : ''}${scopes.map(scopeLabel).join(', ')})`,
             category: 'security', actorEmail, actorRole, targetId: metaRef.id,
-            detail: 'Read only. Only a fingerprint of the key is stored.'
+            detail: access === 'write'
+                ? 'Read and change, confirmed with a passkey. Sensitive steps still need a passkey each time. Works while its maker is the owner. Only a fingerprint of the key is stored.'
+                : 'Read only. Works while its maker can manage settings. Only a fingerprint of the key is stored.'
         });
         return json(201, { id: metaRef.id, key });
     }
@@ -60,11 +78,18 @@ async function handle(request) {
     if (request.method === 'DELETE') {
         const metaRef = keys.doc(String(body.id ?? ''));
         const meta = body.id ? await metaRef.get() : null;
-        if (!meta?.exists || meta.get('status') !== 'active') throw new HttpError(404, 'That key was already revoked.');
+        if (!meta?.exists || !['active', 'paused'].includes(meta.get('status'))) throw new HttpError(404, 'That key was already revoked.');
+        if (!canRevokeKey({ uid: user.uid, email: user.email, role: actor }, meta.data())) {
+            throw new HttpError(403, 'Only the owner or the person who made this key can revoke it.');
+        }
         const batch = firestore.batch();
         batch.delete(firestore.collection('api_keys').doc(meta.get('lookupId')));
-        batch.update(metaRef, { status: 'revoked', revokedAtMs: nowMs, revokedBy: actorEmail });
+        batch.update(metaRef, { status: 'revoked', revokedAtMs: nowMs, revokedBy: actorEmail, sensitiveUntilMs: 0 });
         await batch.commit();
+        // Anything the key asked the owner to confirm is refused.
+        const waiting = await firestore.collection('orgs').doc(orgId).collection('app_requests')
+            .where('grantId', '==', 'key:' + metaRef.id).where('status', '==', 'waiting').get();
+        await Promise.all(waiting.docs.map((d) => d.ref.update({ status: 'refused', answeredAtMs: nowMs, answeredBy: actorEmail, error: 'The key was revoked.' })));
         await appendAudit(orgId, {
             action: `Revoked API key "${meta.get('name')}"`,
             category: 'security', actorEmail, actorRole, targetId: metaRef.id,

@@ -47,8 +47,13 @@ export async function requireOwner(orgId, user, what = 'do that') {
     return role;
 }
 
-/** Same rule as firestore.rules.v3: role matrix, plus grants, minus denies. Returns the role. */
+/** Same rule as firestore.rules.v3: role matrix, plus grants, minus denies. Returns the role name. */
 export async function requireManage(orgId, user, what = 'manage connections') {
+    return (await requireManageRole(orgId, user, what)).role;
+}
+
+/** As requireManage, but returns the whole role document. */
+export async function requireManageRole(orgId, user, what = 'manage connections') {
     if (typeof orgId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(orgId)) throw new HttpError(400, 'Unknown organisation.');
     const roles = db().collection('orgs').doc(orgId).collection('roles');
     let snap = await roles.doc(user.uid).get();
@@ -60,5 +65,5 @@ export async function requireManage(orgId, user, what = 'manage connections') {
     if (!allowed || (role.denies ?? []).includes('settings.manage')) {
         throw new HttpError(403, `Only someone who can change org settings can ${what}.`);
     }
-    return role.role;
+    return role;
 }

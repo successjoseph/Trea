@@ -26,19 +26,9 @@ async function askPasskeyName() {
     const v = await formDialog({
         title: 'Name this passkey',
         submitLabel: 'Continue',
-        fields: [{ name: 'name', label: 'Name', required: true, value: guessDevice(), hint: 'So you can tell your devices apart.' }]
+        fields: [{ name: 'name', label: 'Name', required: true, value: 'Trea passkey', hint: 'So you can tell your passkeys apart, for example the password manager that keeps it.' }]
     });
     return v?.name ?? null;
-}
-
-function guessDevice() {
-    const ua = navigator.userAgent;
-    if (/iPhone/.test(ua)) return 'iPhone';
-    if (/iPad/.test(ua)) return 'iPad';
-    if (/Android/.test(ua)) return 'Android phone';
-    if (/Mac/.test(ua)) return 'Mac';
-    if (/Windows/.test(ua)) return 'Windows computer';
-    return 'This device';
 }
 
 export function registerAppsActions({ openPanel, closePanel, run }) {
@@ -48,8 +38,12 @@ export function registerAppsActions({ openPanel, closePanel, run }) {
         if (!name) return false;
         const saved = await addPasskey(name);
         if (!saved) return false;
+        if (saved.alreadySaved) {
+            ok('Your Trea passkey is already saved in your password manager. You can use it.');
+            return true;
+        }
         await refreshPasskeys();
-        ok(`Passkey "${saved}" added.`);
+        ok(`Passkey "${saved.name}" added.`);
         return true;
     };
     onAction('passkey:add', () => run(add));
@@ -66,7 +60,7 @@ export function registerAppsActions({ openPanel, closePanel, run }) {
             title: 'Remove this passkey?',
             tone: 'danger',
             body: left > 0
-                ? 'This device can no longer confirm sensitive steps.'
+                ? 'This passkey can no longer confirm sensitive steps.'
                 : 'It is your last passkey. You will not be able to approve apps or confirm sensitive steps until you add another.',
             confirmLabel: 'Remove'
         });
@@ -94,7 +88,7 @@ export function registerAppsActions({ openPanel, closePanel, run }) {
     onAction('app:resume', ({ id }) => run(async () => {
         if (await resumeApp(id) === false) return;
         closePanel();
-        ok('App resumed.');
+        ok(String(id).startsWith('key:') ? 'Key resumed.' : 'App resumed.');
     }));
     onAction('app:unlock', ({ id }) => run(async () => {
         if (await unlockApp(id) === false) return;
@@ -119,7 +113,8 @@ export function registerAppsActions({ openPanel, closePanel, run }) {
         for (const r of waitingRequests()) {
             if (seen.has(r.id)) continue;
             seen.add(r.id);
-            if (!first) info(`${r.appName} is waiting for you to confirm: ${r.summary}. Open Settings, Connected apps.`);
+            const where = String(r.grantId ?? '').startsWith('key:') ? 'App keys' : 'Connected apps';
+            if (!first) info(`${r.appName} is waiting for you to confirm: ${r.summary}. Open Settings, ${where}.`);
         }
         first = false;
     });

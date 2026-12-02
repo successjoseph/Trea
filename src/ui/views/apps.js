@@ -60,7 +60,7 @@ export function renderPasskeysSection() {
             <h3 class="text-lg font-semibold">Passkeys</h3>
             ${supported && !state.session?.demo ? button('Add a passkey', { action: 'passkey:add', size: 'sm' }) : ''}
         </div>
-        <p class="text-[13px] ink-3 mb-6">A passkey is your fingerprint, face or device PIN. Trea asks for it before an app gets access or does anything sensitive.</p>
+        <p class="text-[13px] ink-3 mb-6">Your password manager (Google, Apple, Microsoft or another) saves your passkey and unlocks it with your fingerprint, face or PIN, wherever you are signed in. Trea asks for it before an app or key gets access or does anything sensitive.</p>
         ${!supported ? '<p class="text-[13px] text-amber-700 dark:text-amber-400 mb-4">This browser cannot use passkeys. Try a current version of Chrome, Safari, Edge or Firefox.</p>' : ''}
         ${state.session?.demo ? '<p class="text-[13px] ink-3 mb-4">Passkeys need a real organisation, not the demo.</p>' : ''}
         ${state.passkeysError ? '<p class="text-[13px] text-rose-700 dark:text-rose-400 mb-4">Could not load your passkeys. Close Settings and try again.</p>' : ''}
@@ -75,7 +75,7 @@ function grantState(g) {
     return statusDot('Connected', 'active');
 }
 
-function requestRow(r) {
+export function requestRow(r) {
     return `<li class="hairline-t py-3">
         <div class="flex flex-wrap items-center gap-3 min-h-[44px]">
             <span class="min-w-0 flex-1">
@@ -92,7 +92,7 @@ function requestRow(r) {
 
 export function renderAppsSection() {
     const grants = liveGrants();
-    const waiting = waitingRequests();
+    const waiting = waitingRequests('apps');
     const mcpUrl = publicOrigin() + '/api/mcp';
     const rows = grants.map((g) => listRow({
         title: g.appName,

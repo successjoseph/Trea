@@ -8,7 +8,7 @@
 import { state } from '../core/state.js';
 import { $, $$, mount, escapeHtml, onAction, initActionDelegation, debounce } from '../core/dom.js';
 import { on, emit, EVENTS } from '../core/bus.js';
-import { can, applyPermissionsToDom, basePermissions, ROLE_LABELS, PERMISSIONS } from '../core/rbac.js';
+import { can, isOwner, applyPermissionsToDom, basePermissions, ROLE_LABELS, PERMISSIONS } from '../core/rbac.js';
 import { fmt, toMajor } from '../core/money.js';
 import { monthLabel, fmtDateTime } from '../core/time.js';
 
@@ -51,7 +51,7 @@ import { registerBooksActions } from './booksActions.js';
 import { registerAppsActions } from './appsActions.js';
 import { createConnection, saveConnectionKeys, removeConnection, generateSecret } from '../features/connections.js';
 import { createApiKey, revokeApiKey } from '../features/apiKeys.js';
-import { API_SCOPES } from '../../shared/apiScopes.js';
+import { API_SCOPES, KEY_ACCESS } from '../../shared/apiScopes.js';
 import { providerById } from '../../shared/providers.js';
 
 const VIEWS = [
@@ -962,18 +962,26 @@ function registerActions() {
 
     /* --- API keys --- */
     onAction('apikey:create', () => run(async () => {
+        const owner = isOwner();
         const values = await formDialog({
-            title: 'Create a read-only key',
+            title: 'Create a key',
             submitLabel: 'Create key',
             fields: [
                 { name: 'name', label: 'Name', required: true, hint: 'The app that will use it, such as Claude or an accountant dashboard.' },
+                ...(owner ? [{
+                    name: 'access', label: 'What it may do', type: 'select', value: 'read',
+                    options: KEY_ACCESS.map((a) => ({ value: a.id, label: a.label })),
+                    hint: 'Read and change works through MCP and needs your passkey to make. Sensitive steps still need your passkey each time.'
+                }] : []),
                 ...API_SCOPES.map((s) => ({ name: 'scope_' + s.id.replace('.', '_'), label: s.label, type: 'checkbox', value: s.id === 'reports.read', hint: s.hint }))
             ]
         });
         if (!values) return;
         const scopes = API_SCOPES.filter((s) => values['scope_' + s.id.replace('.', '_')]).map((s) => s.id);
         if (!scopes.length) return err('Pick at least one thing the key can read.');
-        const { key } = await createApiKey(values.name, scopes);
+        const made = await createApiKey(values.name, scopes, owner && values.access === 'write' ? 'write' : 'read');
+        if (!made) return;
+        const { key } = made;
         await secretDialog({
             title: 'Copy your key now',
             body: 'This is the only time Trea shows it. Paste it into the app, then close this.',

@@ -6,8 +6,9 @@
  * answers 405 as the spec allows.
  *
  * Two ways in:
- *   - an API key, "Authorization: Bearer trea_sk_...": read tools only, as the
- *     key's permissions allow;
+ *   - an API key, "Authorization: Bearer trea_sk_...": read tools, as the key's
+ *     permissions allow; a read-and-change key also gets the app tools, with
+ *     the same owner requests and automatic pause as an app;
  *   - an app the owner approved through Trea's sign-in (OAuth), "Bearer trea_at_...":
  *     read tools, and with "read and change" access the app tools too
  *     (api/_lib/appTools.js). Sensitive ones need the owner's passkey.

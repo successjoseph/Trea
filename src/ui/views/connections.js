@@ -3,7 +3,8 @@
  *
  * Payment connections: create a private link, paste it into the provider,
  * then add the keys. Trea only reads events; it never moves money.
- * App keys: read-only keys for apps and AI assistants.
+ * App keys: keys for apps and AI assistants. Read only, or (owner only, made
+ * with a passkey) read and change, shown apart with their waiting requests.
  */
 import { state } from '../../core/state.js';
 import { escapeHtml } from '../../core/dom.js';
@@ -11,7 +12,11 @@ import { fmtDate } from '../../core/time.js';
 import { PROVIDERS, providerById } from '../../../shared/providers.js';
 import { button, statusDot, listRow, relativeTime, emptyState, badge } from '../components.js';
 import { API_SCOPES } from '../../../shared/apiScopes.js';
+import { MAX_ACTIVE_KEYS, canRevokeKey } from '../../../shared/apiKeyPolicy.js';
+import { isOwner } from '../../core/rbac.js';
 import { publicOrigin } from '../../features/apiKeys.js';
+import { waitingRequests } from '../../features/apps.js';
+import { requestRow } from './apps.js';
 
 const betaTag = (p) => (p?.status === 'beta' ? ' ' + badge('Beta') : '');
 
@@ -57,7 +62,7 @@ const activeConnections = () => (state.connections ?? [])
     .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
 
 const activeKeys = () => (state.apiKeys ?? [])
-    .filter((k) => k.status === 'active')
+    .filter((k) => k.status === 'active' || k.status === 'paused')
     .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
 
 /* -------------------------------------------------------- Connections */
@@ -164,29 +169,52 @@ function codeBlock(text) {
     return `<pre class="mt-1 text-xs font-mono whitespace-pre-wrap break-all p-2 rounded-[6px] bg-slate-500/10">${escapeHtml(text)}</pre>`;
 }
 
+const madeByMe = (k) => (k.createdByUid ? k.createdByUid === state.session?.uid
+    : String(k.createdBy ?? '').toLowerCase() === String(state.session?.email ?? '').toLowerCase());
+
+const writes = (k) => k.access === 'write';
+
+function keyState(k) {
+    if (k.status === 'paused') return statusDot('Paused', 'danger');
+    if (k.sensitiveUntilMs > Date.now()) return statusDot('Sensitive steps allowed', 'pending');
+    return statusDot('Active', 'active');
+}
+
 export function renderKeysSection() {
     const keys = activeKeys();
     const origin = publicOrigin();
     const mcpUrl = origin + '/api/mcp';
-    const rows = keys.map((k) => listRow({
+    const row = (k) => listRow({
         title: k.name,
         details: escapeHtml([
-            'Read only',
+            writes(k) ? (k.status === 'paused' ? 'Paused: ' + (k.pausedReason ?? 'unusual activity') : 'Read and change') : 'Read only',
+            isOwner() && !madeByMe(k) && k.createdBy ? `Made by ${k.createdBy}` : '',
             k.createdAtMs ? `Created ${fmtDate(k.createdAtMs)}` : '',
             k.lastUsedAtMs ? 'Last used ' + relativeTime(k.lastUsedAtMs).replace(/<[^>]+>/g, '') : 'Not used yet'
         ].filter(Boolean).join(' · ')),
-        right: `<span class="hidden sm:inline font-mono text-[13px] ink-3">${escapeHtml(k.hint ?? '')}</span>`,
+        right: writes(k) ? keyState(k) : `<span class="hidden sm:inline font-mono text-[13px] ink-3">${escapeHtml(k.hint ?? '')}</span>`,
         action: 'apikey:open',
         data: { id: k.id }
-    })).join('');
+    });
+    const rows = keys.filter((k) => !writes(k)).map(row).join('');
+    const changeRows = keys.filter(writes).map(row).join('');
+    const waiting = isOwner() ? waitingRequests('keys') : [];
 
     return `
         <div class="flex flex-wrap items-center justify-between gap-3 mb-1">
             <h3 class="text-lg font-semibold">App keys</h3>
             ${button('Create key', { action: 'apikey:create', size: 'sm' })}
         </div>
-        <p class="text-[13px] ink-3 mb-6">Read-only. It can't record or move anything.</p>
+        <p class="text-[13px] ink-3 mb-6">A key works only while the person who made it can still manage settings. No key can move money. Up to ${MAX_ACTIVE_KEYS} keys per organisation.${isOwner() ? '' : ' You see the keys you made.'}</p>
+        ${waiting.length ? `
+            <p class="text-[12px] font-medium uppercase tracking-[0.04em] ink-3 mb-1">Waiting for you</p>
+            <ul class="hairline-b mb-8">${waiting.map(requestRow).join('')}</ul>` : ''}
+        <p class="text-[12px] font-medium uppercase tracking-[0.04em] ink-3 mb-1">Read only</p>
         ${rows ? `<ul class="hairline-b">${rows}</ul>` : '<p class="hairline-t hairline-b py-4 text-[13px] ink-3">No keys yet.</p>'}
+        ${changeRows || isOwner() ? `
+            <p class="text-[12px] font-medium uppercase tracking-[0.04em] ink-3 mt-8 mb-1">Read and change</p>
+            <p class="text-[13px] ink-3 mb-2">Owner only, made with your passkey. Records and updates through MCP. Sensitive steps wait for your passkey. Trea pauses a key that acts strangely.</p>
+            ${changeRows ? `<ul class="hairline-b">${changeRows}</ul>` : '<p class="hairline-t hairline-b py-4 text-[13px] ink-3">None yet.</p>'}` : ''}
         <details class="mt-6">
             <summary class="inline-flex items-center min-h-[32px] cursor-pointer text-[13px] font-medium text-[color:var(--action-ink)]">How to connect an app</summary>
             <div class="mt-3 space-y-4 text-[13px]">
@@ -209,15 +237,24 @@ export function renderKeyDialog(id) {
     const k = (state.apiKeys ?? []).find((x) => x.id === id);
     if (!k) return '';
     const line = (label, value) => `<div class="hairline-t py-3"><p class="text-[13px] ink-3">${escapeHtml(label)}</p><p class="text-[15px] mt-0.5 break-words">${value}</p></div>`;
-    return panel(k.name, 'App key', `
+    const counts = k.counts ?? {};
+    const sensitiveOpen = k.sensitiveUntilMs > Date.now();
+    return panel(k.name, writes(k) ? 'App key · Read and change' : 'App key · Read only', `
+        ${k.status === 'paused' ? `<p class="text-[15px] text-rose-700 dark:text-rose-400 mb-4">Paused: ${escapeHtml(k.pausedReason ?? 'unusual activity')}.</p>` : ''}
         ${line('Can read', escapeHtml((k.scopes ?? []).map(scopeLabel).join(', ') || 'Nothing'))}
+        ${writes(k) ? line('Can change', 'Records and updates through MCP, like a connected app') : ''}
+        ${writes(k) ? line('Calls so far', escapeHtml(`${counts.reads ?? 0} reads · ${counts.writes ?? 0} changes · ${counts.errors ?? 0} refused or failed`)) : ''}
+        ${writes(k) ? line('Sensitive steps', sensitiveOpen
+            ? `Allowed until ${escapeHtml(new Date(k.sensitiveUntilMs).toLocaleTimeString())}`
+            : 'Need your passkey each time, then allowed for 5 minutes') : ''}
         ${line('Created', escapeHtml(`${k.createdAtMs ? fmtDate(k.createdAtMs) : ''}${k.createdBy ? ' by ' + k.createdBy : ''}`))}
         ${line('Last used', k.lastUsedAtMs ? relativeTime(k.lastUsedAtMs) : 'Not used yet')}
         ${k.hint ? line('Ends in', `<span class="font-mono">${escapeHtml(k.hint)}</span>`) : ''}
         <div class="hairline-t"></div>
         <div class="flex flex-wrap gap-2 mt-5">
-            <button type="button" data-action="apikey:revoke" data-id="${escapeHtml(k.id)}"
-                class="min-h-[40px] px-4 rounded-[10px] text-rose-700 dark:text-rose-400 hover:bg-[color:var(--hairline)] mr-auto">Revoke</button>
+            ${canRevokeKey({ uid: state.session?.uid, email: state.session?.email, role: state.session }, k) ? `<button type="button" data-action="apikey:revoke" data-id="${escapeHtml(k.id)}"
+                class="min-h-[40px] px-4 rounded-[10px] text-rose-700 dark:text-rose-400 hover:bg-[color:var(--hairline)] mr-auto">Revoke</button>` : '<span class="mr-auto"></span>'}
+            ${writes(k) && k.status === 'paused' && isOwner() ? button('Resume', { action: 'app:resume', data: { id: 'key:' + k.id } }) : ''}
             <button type="button" data-action="panel:close" class="min-h-[40px] px-4 rounded-[10px] border border-[color:var(--edge)] hover:bg-[color:var(--hairline)]">Close</button>
         </div>`);
 }

@@ -17,7 +17,8 @@ import {
 } from './_lib/passkeys.js';
 
 // What a passkey can be asked for. Each one names the thing it unlocks.
-const PURPOSE = /^(approve|confirm|refuse|resume|unlock):[A-Za-z0-9_-]{1,64}(:[A-Za-z0-9_-]{1,128})?$/;
+// "key:<orgId>:<keyId>" makes one read-and-change app key.
+const PURPOSE = /^(approve|confirm|refuse|resume|unlock|key):[A-Za-z0-9_-]{1,64}(:[A-Za-z0-9_-]{1,128})?$/;
 
 async function handle(request) {
     const user = await caller(request);

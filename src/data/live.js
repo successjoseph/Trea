@@ -21,7 +21,7 @@
  * both document shapes.
  */
 import {
-    db, collection, query, limit, onSnapshot, doc, getDocs, orderBy, startAfter, paths, BOOK_COLLECTIONS
+    db, collection, query, where, limit, onSnapshot, doc, getDocs, orderBy, startAfter, paths, BOOK_COLLECTIONS
 } from '../core/fb.js';
 import { state } from '../core/state.js';
 import { emit, EVENTS } from '../core/bus.js';
@@ -139,7 +139,6 @@ export function subscribeAll(orgId) {
         // Denied for anyone without settings.manage; onListenerError treats
         // that as expected.
         ['connections', paths.connections, EVENTS.CONNECTIONS_CHANGED],
-        ['apiKeys', paths.apiKeys, EVENTS.API_KEYS_CHANGED],
         // Apps the owner approved, and what they are waiting on. Owner only.
         ['appGrants', paths.appGrants, EVENTS.APPS_CHANGED],
         ['appRequests', paths.appRequests, EVENTS.APPS_CHANGED]
@@ -149,6 +148,15 @@ export function subscribeAll(orgId) {
             emit(event, state[key]);
         }, (e) => onListenerError(key, e)));
     }
+
+    // App keys: the owner sees every key; anyone else who can manage settings,
+    // only the keys they made (the rules allow nothing wider).
+    const keysRef = collection(db, paths.apiKeys(orgId));
+    const keysQuery = state.session?.role === 'owner' ? keysRef : query(keysRef, where('createdByUid', '==', state.session?.uid ?? ''));
+    track(onSnapshot(keysQuery, (snap) => {
+        state.apiKeys = docsOf(snap);
+        emit(EVENTS.API_KEYS_CHANGED, state.apiKeys);
+    }, (e) => onListenerError('apiKeys', e)));
 
     // The books. Employees and payroll are readable only with payroll access;
     // for everyone else the listener is denied and the list stays empty.

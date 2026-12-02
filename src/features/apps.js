@@ -53,6 +53,10 @@ export const liveGrants = () => (state.appGrants ?? [])
     .filter((g) => g.status !== 'revoked' && g.expiresAtMs > Date.now())
     .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
 
-export const waitingRequests = () => (state.appRequests ?? [])
+const fromKey = (r) => String(r.grantId ?? '').startsWith('key:');
+
+/** Requests waiting for the owner. `from`: 'apps' (connected apps), 'keys' (app keys) or 'all'. */
+export const waitingRequests = (from = 'all') => (state.appRequests ?? [])
     .filter((r) => r.status === 'waiting' && r.expiresAtMs > Date.now())
+    .filter((r) => from === 'all' || (from === 'keys') === fromKey(r))
     .sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0));

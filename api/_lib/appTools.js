@@ -1,5 +1,5 @@
 /**
- * What an approved app can change in Trea, for the owner.
+ * What an approved app, or a read-and-change app key, can change in Trea.
  *
  * Two kinds of tool:
  *   - everyday tools (record, update, draft, issue, import...) run straight away;
@@ -26,7 +26,7 @@ process.env.TZ = 'Africa/Lagos';
 import { db } from './admin.js';
 import { appendAudit, naira } from './audit.js';
 import { ToolError, loadOrg, forgetOrg, toolByName, runTool } from './tools.js';
-import { requestsOf, grantRef, pauseApp, countActivity, usualCeilingMinor, SENSITIVE_MS, REQUEST_MS } from './apps.js';
+import { requestsOf, holderRef, pauseApp, countActivity, usualCeilingMinor, SENSITIVE_MS, REQUEST_MS } from './apps.js';
 import { toMinor } from '../../src/core/money.js';
 import { dayKey, monthKey, monthLabel, monthEndMs } from '../../src/core/time.js';
 import { periodIndex, periodState, postingMonth } from '../../src/calc/periods.js';
@@ -126,8 +126,10 @@ function helpers(ctx) {
         async audit(action, { category = 'money', targetId = null, detail = '' } = {}) {
             await appendAudit(ctx.orgId, {
                 action: `${ctx.appName}: ${action}`,
-                category, actorEmail: ctx.actor, actorRole: 'app', targetId,
-                detail: [detail, `Through ${ctx.appName}, approved by ${ctx.ownerEmail ?? 'the owner'}.`].filter(Boolean).join(' ')
+                category, actorEmail: ctx.actor, actorRole: ctx.kind === 'key' ? 'key' : 'app', targetId,
+                detail: [detail, ctx.kind === 'key'
+                    ? `Through the app key "${ctx.appName}", made by ${ctx.ownerEmail ?? 'the owner'}.`
+                    : `Through ${ctx.appName}, approved by ${ctx.ownerEmail ?? 'the owner'}.`].filter(Boolean).join(' ')
             });
         }
     };
@@ -1090,8 +1092,10 @@ function argsOf(args) {
  * window is turned into a request for the owner, and the reply says so.
  */
 export async function runAppTool(tool, rawArgs, ctx) {
-    if (ctx.kind !== 'app' || ctx.access !== 'write') {
-        throw new ToolError(403, 'This connection can only read. The owner can approve the app again with "read and change" access.');
+    if (!canWrite(ctx)) {
+        throw new ToolError(403, ctx.kind === 'key'
+            ? 'This key can only read. The owner can make a key with "Read and change" access.'
+            : 'This connection can only read. The owner can approve the app again with "read and change" access.');
     }
     const args = argsOf(rawArgs);
     const h = helpers(ctx);
@@ -1117,7 +1121,7 @@ async function askOwner(ctx, tool, args, h) {
     return {
         status: 'waiting_for_owner',
         requestId: ref.id,
-        message: `This is a sensitive step. The owner must confirm it with their passkey in Trea (Settings, Connected apps) within 24 hours. After they confirm, Trea does it, and for the next 5 minutes this app can do sensitive steps without asking. Check the result with get_app_request.`
+        message: `This is a sensitive step. The owner must confirm it with their passkey in Trea (Settings, ${ctx.kind === 'key' ? 'App keys' : 'Connected apps'}) within 24 hours. After they confirm, Trea does it, and for the next 5 minutes this ${ctx.kind === 'key' ? 'key' : 'app'} can do sensitive steps without asking. Check the result with get_app_request.`
     };
 }
 
@@ -1137,15 +1141,20 @@ export async function runConfirmedRequest(orgId, requestId, owner) {
         t.update(ref, { status: 'running', answeredAtMs: Date.now(), answeredBy: owner.email });
         return r;
     });
-    const gRef = grantRef(orgId, req.grantId);
+    const isKey = String(req.grantId).startsWith('key:');
+    const gRef = holderRef(orgId, req.grantId);
     const grant = (await gRef.get()).data();
-    if (!grant || grant.status !== 'active' || Date.now() > grant.expiresAtMs) {
-        await ref.update({ status: 'refused', error: 'The app is no longer connected or is paused.' });
-        throw new ToolError(409, 'That app is no longer connected or is paused.');
+    if (!grant || grant.status !== 'active' || (!isKey && Date.now() > grant.expiresAtMs)) {
+        const why = isKey ? 'The key was revoked or is paused.' : 'The app is no longer connected or is paused.';
+        await ref.update({ status: 'refused', error: why });
+        throw new ToolError(409, why);
     }
     const sensitiveUntilMs = Date.now() + SENSITIVE_MS;
     await gRef.update({ sensitiveUntilMs });
-    const ctx = {
+    const ctx = isKey ? {
+        kind: 'key', orgId, keyId: req.grantId.slice(4), grantId: req.grantId, appName: grant.name,
+        actor: 'key:' + String(grant.name ?? 'Key').slice(0, 60), access: grant.access, sensitiveUntilMs, ownerEmail: owner.email
+    } : {
         kind: 'app', orgId, grantId: req.grantId, clientId: grant.clientId, appName: grant.appName,
         actor: 'app:' + grant.appName, access: grant.access, sensitiveUntilMs, ownerEmail: owner.email
     };
@@ -1185,27 +1194,31 @@ export const REQUEST_TOOL = {
 
 /* ------------------------------------------------- One entry point */
 
-export const canWrite = (ctx) => ctx.kind === 'app' && ctx.access === 'write';
+export const canWrite = (ctx) => (ctx.kind === 'app' || ctx.kind === 'key') && ctx.access === 'write';
 
-/** Run one tool call; for apps, count it and pause on unusual activity. */
+/** Apps and read-and-change keys are counted and paused on unusual activity. */
+const watched = (ctx) => ctx.kind === 'app' || canWrite(ctx);
+
+/** Run one tool call; for apps and read-and-change keys, count it and pause on unusual activity. */
 export async function callAnyTool(name, args, ctx) {
     const readTool = toolByName(name);
     const appTool = canWrite(ctx) ? appToolByName(name) : null;
     const isCheck = canWrite(ctx) && name === REQUEST_TOOL.name;
     if (!readTool && !appTool && !isCheck) return null;
 
-    if (ctx.kind === 'app') {
+    const who = ctx.kind === 'key' ? 'key' : 'app';
+    if (watched(ctx)) {
         const paused = await countActivity(ctx, appTool ? 'write' : 'read');
-        if (paused) throw new ToolError(403, `Trea paused this app: ${paused}. The owner can resume it in Trea.`);
+        if (paused) throw new ToolError(403, `Trea paused this ${who}: ${paused}. The owner can resume it in Trea.`);
     }
     try {
         if (appTool) return await runAppTool(appTool, args, ctx);
         if (isCheck) return await readRequest(ctx, args?.requestId);
         return await runTool(readTool, args, ctx);
     } catch (error) {
-        if (ctx.kind === 'app' && error instanceof ToolError && error.status !== 403) {
+        if (watched(ctx) && error instanceof ToolError && error.status !== 403) {
             const paused = await countActivity(ctx, 'error');
-            if (paused) throw new ToolError(error.status, `${error.message} Trea has now paused this app: ${paused}.`);
+            if (paused) throw new ToolError(error.status, `${error.message} Trea has now paused this ${who}: ${paused}.`);
         }
         throw error;
     }

@@ -268,8 +268,11 @@ service cloud.firestore {
 
       // Written only by api/keys.js. The keys themselves are never stored:
       // top-level api_keys holds a sha256 of each, with no client access.
+      // A key belongs to its maker: the owner reads every key, anyone else who
+      // can manage settings reads only their own.
       match /api_keys/{keyId} {
-        allow read: if can(org, 'settings.manage');
+        allow read: if isOwner(org)
+          || (can(org, 'settings.manage') && resource.data.get('createdByUid', '') == uid());
         allow write: if false;
       }
 

@@ -31,11 +31,26 @@ function allowedOrigin(origin, request) {
     return url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
 }
 
-/** The relying party for this request: the page's own origin and host name. */
+/** The address passkeys belong to. TREA_RP_ID overrides it (for a custom domain). */
+export const LIVE_RP_ID = () => String(process.env.TREA_RP_ID ?? '').trim() || 'trea-ten.vercel.app';
+
+/**
+ * The relying party for this request. Every Trea address uses the live one, so
+ * a passkey saved in a password manager works from the live site, previews and
+ * extra addresses alike (other addresses are listed at /.well-known/webauthn).
+ * Local development keeps its own.
+ */
 export function relyingParty(request) {
     const origin = request.headers.get('origin') ?? '';
     if (!allowedOrigin(origin, request)) throw new HttpError(403, 'Open Trea from its own address to use a passkey.');
-    return { origin, rpID: new URL(origin).hostname };
+    const host = new URL(origin).hostname;
+    if (host === 'localhost' || host === '127.0.0.1') return { origin, rpID: host };
+    return { origin, rpID: LIVE_RP_ID() };
+}
+
+/** Other addresses allowed to use the live passkeys (WebAuthn related origins). */
+export function relatedOrigins() {
+    return String(process.env.TREA_APP_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 }
 
 const passkeys = (uid) => db().collection('users').doc(uid).collection('passkeys');
@@ -85,7 +100,7 @@ export async function registrationOptions(uid, user, request) {
         userID: new TextEncoder().encode(uid),
         attestationType: 'none',
         excludeCredentials: existing.docs.map((d) => ({ id: d.id, transports: d.get('transports') ?? undefined })),
-        authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' }
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' }
     });
     await saveChallenge(uid, options.challenge, 'register', 'register', rpID);
     return options;

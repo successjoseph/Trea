@@ -7,17 +7,20 @@
  *   confirm    { requestId, passkey } do a sensitive step the app asked for; also opens the 5 minutes.
  *   refuse     { requestId }          say no to it.
  *
+ * The same resume, unlock, confirm and refuse work for a read-and-change app
+ * key: its id is "key:<keyId>". Keys are revoked under App keys, not here.
+ *
  * Auth: Firebase ID token, owner only. A passkey answer is tied to the one
  * thing it unlocks ("resume:<grantId>", "confirm:<requestId>"...).
  */
 import { json, HttpError, caller, requireOwner } from './_lib/http.js';
 import { verifyPasskey } from './_lib/passkeys.js';
 import { appendAudit } from './_lib/audit.js';
-import { grantRef, requestsOf, dropTokens, SENSITIVE_MS } from './_lib/apps.js';
+import { holderRef, requestsOf, dropTokens, SENSITIVE_MS } from './_lib/apps.js';
 import { runConfirmedRequest } from './_lib/appTools.js';
 import { ToolError } from './_lib/tools.js';
 
-const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const ID = /^(key:)?[A-Za-z0-9_-]{1,64}$/;
 
 function idOf(body, key) {
     const id = String(body?.[key] ?? '');
@@ -26,10 +29,16 @@ function idOf(body, key) {
 }
 
 async function grantOf(orgId, grantId) {
-    const ref = grantRef(orgId, grantId);
+    const ref = holderRef(orgId, grantId);
     const snap = await ref.get();
     if (!snap.exists) throw new HttpError(404, 'That app is not connected.');
-    return { ref, grant: snap.data() };
+    const grant = snap.data();
+    // A key keeps its name in "name" and never expires on its own.
+    if (grantId.startsWith('key:')) {
+        if (grant.access !== 'write' || grant.status === 'revoked') throw new HttpError(404, 'That key is not active.');
+        return { ref, grant: { ...grant, appName: grant.name, expiresAtMs: Infinity } };
+    }
+    return { ref, grant };
 }
 
 async function handle(request) {
@@ -47,6 +56,7 @@ async function handle(request) {
     switch (String(body.action ?? '')) {
         case 'disconnect': {
             const grantId = idOf(body, 'grantId');
+            if (grantId.startsWith('key:')) throw new HttpError(400, 'Revoke a key under App keys.');
             const { ref, grant } = await grantOf(orgId, grantId);
             if (grant.status !== 'revoked') {
                 await ref.update({ status: 'revoked', revokedAtMs: nowMs, revokedBy: email, revokedWhy: 'Disconnected by the owner', sensitiveUntilMs: 0 });
